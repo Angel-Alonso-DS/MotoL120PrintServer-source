@@ -1,0 +1,48 @@
+# Persistencia segura — etapa 1
+
+**Estado: núcleo aislado implementado y probado en JVM; NO-GO para integrarlo todavía en R2.** La etapa no modifica Activities, JobEngine ni transportes y no se incluyó en ninguna APK. No se instaló ni ejecutó una APK, no se usó ADB ni USB y no se interactuó con la impresora. Se preservaron los artefactos anteriores.
+
+## Archivos y responsabilidades
+
+- [SqlDriver.kt](../../experiments/e2c2c-persistence/common/src/org/motoprint/persistence/SqlDriver.kt): interfaz de transacciones y consultas parametrizadas, sin Android.
+- [Schema.kt](../../experiments/e2c2c-persistence/common/src/org/motoprint/persistence/Schema.kt): esquema SQLite v1 y restricciones.
+- [Repository.kt](../../experiments/e2c2c-persistence/common/src/org/motoprint/persistence/Repository.kt): provisión simulada explícita, importación fragmentada, snapshot, reserva, transiciones, inspección y recuperación fail-closed.
+- [AndroidSqlDriver.kt](../../experiments/e2c2c-persistence/android/src/org/motoprint/persistence/AndroidSqlDriver.kt): adaptador `SQLiteDatabase` aislado, con foreign keys y transacciones; el llamador debe aportar una base privada dedicada.
+- [Pruebas JDBC](../../experiments/e2c2c-persistence/tests/org/motoprint/persistence/RepositoryTests.kt), [driver de fallos](../../experiments/e2c2c-persistence/tests/org/motoprint/persistence/JdbcTestDriver.kt) y [sonda de memoria](../../experiments/e2c2c-persistence/tests/org/motoprint/persistence/MemoryProbe.kt): solo host; JDBC no forma parte del adaptador Android.
+- [test.sh](../../experiments/e2c2c-persistence/tools/test.sh) y [compile-android.sh](../../experiments/e2c2c-persistence/tools/compile-android.sh). Los únicos cambios documentales añadidos son este informe y logs (evidencia o artefacto local no incluido).
+
+## Esquema e invariantes
+
+`PRAGMA user_version=1`; tabla `settings` contiene versión y modo exclusivo `SIMULATION_ONLY`. `generations` guarda ID, slot único, estado, longitud, SHA-256, bandera de reserva consumida, ID del trabajo, bytes leídos/aceptados, llamadas, resultado y error. `chunks` guarda BLOB de 1 a 16.384 bytes, asociado por FK y ordinal; PK `(generation_id, ordinal)` impide duplicados. Restricciones comprueban longitudes, rangos y combinación de estado/reserva; el repositorio valida además esquema exacto, objetos inesperados, versión, tipos, estado y contadores. Recuperación ejecuta `quick_check` y `foreign_key_check`; un resultado inválido bloquea. La igualdad textual del esquema almacenado es deliberadamente estricta y requiere verificarse con la SQLite de Android 7 antes de integrar.
+
+El almacenamiento es **una base dedicada por experimento simulado** y admite una generación; no hay método de borrado, reset o provisión física. `provisionNewSimulation` debe invocarse explícitamente y exige `LegacyStatus.NONE_CONFIRMED`; `UNKNOWN` o `INCOMPATIBLE` bloquean la instancia. Ese valor es una afirmación suministrada por el llamador: **este módulo no inspecciona preferencias, archivos heredados ni puede demostrar por sí solo que no exista una reserva previa**. No se migran ni se usan registros R1/R2. Una base vacía por pérdida, borrado o restauración no se distingue de una realmente nueva; una autoridad externa/procedimiento explícito debe decidirlo antes de integrar. El núcleo no garantiza unicidad histórica a través de bases nuevas, reinstalaciones, restauraciones o código ajeno.
+
+`importGeneration` inserta `IMPORTING`, todos los fragmentos y `PREPARED` en una única transacción SQLite, verificando longitud y SHA-256. No construye un arreglo completo durante importación. `snapshot` carga y verifica una sola copia privada de hasta 1.674.316 bytes y entrega únicamente un flujo de lectura; solo se emite un snapshot por sesión. Un snapshot de otra instancia no puede reservar. La existencia de fragmentos o un registro `PREPARED` recuperado no autoriza reserva: tras reinicio siempre queda en cuarentena.
+
+La reserva requiere snapshot válido de la misma sesión y un `UPDATE` condicional `PREPARED/used=0 → RESERVED/used=1`; la instancia solo habilita `markStarted`, checkpoint y resultado para el trabajo cuya reserva reconoció en esa misma sesión. Tras reinicio `RESERVED`/`STARTED` son inciertos y otra instancia no puede avanzar el trabajo por conocer su ID. El estado consumido nunca vuelve a `PREPARED`. `COMPLETED` exige bytes leídos y aceptados iguales a longitud, al menos una llamada y ausencia de error; `UNCERTAIN` requiere diagnóstico. La inspección terminal devuelve registro validado, sin rehabilitarlo.
+
+Las operaciones se serializan por instancia y SQLite efectúa la actualización condicional transaccional. Un rechazo esperado de reserva duplicada no bloquea al ganador; una excepción o error en el driver bloquea en memoria. Si ya se intentó reservar, `MemoryStatus.RESULT_UNCERTAIN` lo distingue de `BLOCKED` previo a reserva. Un `Error` fatal activa el bloqueo antes de propagarse. Si commit falla o informa resultado ambiguo, la instancia no consulta resultados ni permite nuevas operaciones; una instancia nueva solo ofrece clasificación conservadora. **El módulo todavía no impone el gate a un transportador**: el futuro integrador debe obtener y consumir la reserva durable y `STARTED` antes de cualquier escritura y no usar el snapshot directamente para omitirla.
+
+Las transacciones afectan solo la base SQLite, no el documento externo de origen. Las garantías dependen del sistema SQLite/archivo, sincronización y almacenamiento; un cierre abrupto puede dejar el último resultado ambiguo. No se afirma durabilidad ante corrupción, rollback de copia de seguridad o borrado de datos. `quick_check`/FK no sustituyen un análisis forense ni prueban ausencia de daño físico.
+
+## Pruebas
+
+La salida host (evidencia o artefacto local no incluido) utiliza SQLite JDBC 3.45.2.0 en NixOS, no framework Android. El patrón E1-B real se verificó (1.674.316 bytes, SHA-256 `75ffab7b9ae9d990d1d108f6c8ca5d1ba1a87aa6afd7dcfde6236736cbad355e`): 103 fragmentos y snapshot idéntico. Pasaron dos reservas concurrentes de una instancia con una sola aceptada; snapshot ajeno rechazado; fragmento ausente, alterado o desordenado, duplicado rechazado por PK y huérfano detectado por FK; esquema, registro y contadores inválidos y versiones desconocidas. Pasaron 35 fallos controlados ordinarios/fatales alrededor de transiciones y commit, 10 antes/después de sentencias durante importación y dos rechazos emitidos por el driver alrededor del commit, que también bloquearon. Se probaron EOF/interrupción, cierre de fuente fallido, resultado incompleto, aborto consumido y provisión heredada desconocida/incompatible.
+
+La reapertura de bases SQLite en archivo mediante conexiones JDBC nuevas verificó `PREPARED` en cuarentena, `RESERVED`/`STARTED` inciertos y terminal consumido, sin posibilidad de avanzar el trabajo en una instancia nueva. Con dos conexiones independientes, la sesión ajena no pudo usar el snapshot ni avanzar la reserva. La carrera de dos reservas usa la misma instancia y su bloqueo; **no demuestra una carrera SQLite entre procesos Android**. Reapertura de conexión no es muerte real de proceso ni corte de energía.
+
+El adaptador Android compiló (evidencia o artefacto local no incluido) contra android.jar 36.1. No se ejecutó Android SQLite, no hay android.jar API 24 en el SDK local ni pruebas instrumentadas en API 24. Las pruebas JDBC no garantizan binds, DDL, `quick_check`, durabilidad o excepciones del adaptador Android. Requiere pruebas aisladas de Android SQLite, fallos reales/instrumentados, dos conexiones y ciclo de vida antes de conectar R2. Los logs de host incluyen advertencias no bloqueantes de SLF4J sin binding y acceso nativo SQLite JDBC en JDK 25.
+
+## Límites de memoria y reproducción
+
+Máximo del patrón: 1.674.316 bytes; fragmento: 16.384 bytes; 103 fragmentos para el patrón real. Importación usa un buffer de fragmento y una copia acotada para bind; snapshot mantiene el arreglo completo más un fragmento leído y metadatos de SQLite/cursor. El llamador debe liberar la referencia al snapshot cuando ya no la necesite. SQLite y el sistema pueden mantener memoria/caché adicional; las copias ya liberadas pueden sobrevivir hasta GC. No se garantiza disponibilidad de memoria ni pico.
+
+La sonda host aislada del log mide heap JVM antes de importar, tras importar y tras crear snapshot; esas son muestras puntuales, no pico, no incluyen memoria nativa SQLite ni Android. El runner de regresión retiene fixtures y múltiples bases, por lo que no representa una operación individual. Las cifras exactas de la ejecución están en `tests.log`.
+
+Para reproducir, definir `TEST_DIR` nuevo, `JAVA_HOME`, `KOTLIN_HOME`, `SQLITE_JDBC`, `SLF4J_API` y `PRN_FILE` con copia verificada, y ejecutar `bash experiments/e2c2c-persistence/tools/test.sh`. `compile-android.sh` requiere `BUILD_DIR` nuevo y `ANDROID_SDK` además de JDK/Kotlin. Los artefactos de prueba se crean fuera del repositorio en el directorio temporal elegido. SQLite JDBC y SLF4J son dependencias locales de prueba, no dependencias incluidas en Android.
+
+## Decisión de integración
+
+**NO-GO para integrar R2 todavía.** Antes se requiere revisión humana de esta etapa, contrato confiable de provisión y detección de legado, pruebas del adaptador SQLite real en Android/API 24 con fallos y reinicio, y diseño explícito para enlazar snapshot/reserva/worker sin bypass ni cambio accidental de la política de intento único. Después se puede proponer una integración R2 separada con fake. R1 y cualquier operación física siguen fuera de alcance y no autorizadas.
+
+> Las referencias a evidencias operativas señalan archivos locales no versionados; pueden no estar disponibles en otros checkouts.

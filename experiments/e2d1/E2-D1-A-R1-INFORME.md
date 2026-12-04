@@ -1,0 +1,36 @@
+# E2-D1-A-R1 — investigación del fallo de recreación
+
+**GO limitado a preparar/revisar una futura ejecución del diagnóstico corregido; NO-GO para afirmar que la recreación funcionó en Moto B.** No se ejecutó ADB, se instaló APK ni se repitió instrumentación durante esta investigación.
+
+## Causa y evidencia
+
+El test original [LifecycleInstrumentation.java](androidTest/src/org/motoprint/e2d1/test/LifecycleInstrumentation.java) registra un `ActivityMonitor` antes del lanzamiento, lo espera una vez para drenar el evento inicial y vuelve a esperar **el mismo monitor** después de `first.recreate()`. En el [código AOSP Android 7.0.0_r1](https://android.googlesource.com/platform/frameworks/base/+/android-7.0.0_r1/core/java/android/app/Instrumentation.java), `Instrumentation.waitForMonitorWithTimeout` elimina el monitor de la lista tras la primera espera, incluso al terminar por timeout. Una nueva espera del mismo objeto ya no recibe notificaciones desde esa lista. Se confirma un defecto de uso de la API en el test y un mecanismo suficiente para explicar un falso negativo en esa implementación AOSP; no se ha inspeccionado la implementación exacta del firmware Moto ni capturado en el dispositivo la secuencia del monitor, por lo que la causa efectiva allí es **hipótesis principal muy fundamentada**, no prueba directa de la implementación ejecutada.
+
+El mismo código AOSP notifica monitores tras `onCreate` y también tras `onDestroy`: esperar ciegamente un evento no garantiza que corresponda a la nueva Activity. La aserción original combina `second == null` y `second == first` con el mismo error y descarta el resultado de la espera inicial. No registra callbacks ni tiempos, de modo que tampoco permite descartar diferencias del firmware, condición de carrera o timeout. `recreate()` se invoca en main mediante `runOnMainSync`; el hilo de instrumentación espera por separado. Los 1.000 y 10.000 ms son esperas, no pruebas de ejecución exitosa.
+
+La salida original (evidencia o artefacto local no incluido) solo informa `AssertionError: Activity recreation was not observed`, `INSTRUMENTATION_CODE: 0` y exit ADB 0. Por la secuencia fuente es razonable inferir que se lanzó la Activity, se verificaron `fakeRuns=0`/`reserva=false`, se pulsó concesión de permiso simulado y se comprobó `Permiso simulado=true`, y se retornó de `runOnMainSync(first::recreate)` antes de la aserción. No hay un registro independiente de esos hitos ni de los callbacks reales. La comprobación posterior de nueva instancia, estado y denegación simulada **no se alcanzó**. `MainActivity` registra sus propios onCreate/onStart/onStop, pero la prueba original no exportó ese registro. No se puede concluir que la Activity no se recreara.
+
+## Corrección preparada
+
+Se conservan íntegros la app y el test original. El nuevo [LifecycleInstrumentation.java](androidTest-r1/src/org/motoprint/e2d1/test/LifecycleInstrumentation.java) registra `Application.ActivityLifecycleCallbacks` antes del lanzamiento, registra creación, inicio, reanudación, pausa, guardado, parada y destrucción con `elapsedRealtime` e identidad en memoria; compara referencias de objeto, no solo el hash mostrado. Después de solicitar `recreate` en main espera hasta 15 s a que una instancia distinta alcance `onResume`. Lee y pulsa vistas en main, verifica reserva/fakeRuns/permiso y devuelve los eventos con PASS o error. `System.identityHashCode` es etiqueta diagnóstica no única; la decisión de identidad usa comparación por referencia. La espera de `onResume` no demuestra por sí sola que todos los callbacks de la Activity antigua ocurrieran; el listado permite examinarlos. No se importa PRN, no se confirma trabajo ni se accede a USB.
+
+El registro de callbacks y su orden real bajo este firmware no se han probado. Eventos solo se devuelven al finalizar la instrumentación: una muerte abrupta puede impedir la salida. El monitor original ya no interviene; esto no prueba comportamiento de todo el sistema ni elimina todos los posibles problemas de sincronización. La instancia inicial se captura después de `startActivitySync`, antes de la solicitud de recreación; la espera del latch ocurre fuera del hilo principal. El test verifica solo recreación sin trabajo activo y permiso **simulado**, no persistencia tras muerte ni permisos USB.
+
+## Compilación y auditoría local
+
+Se ejecutó `experiments/e2d1/tools/build-instrumentation-r1.sh` con `E2D1_WORK=${TMPDIR}/moto-e2d1-final-20261201`, `E2D1_TEST_WORK=${TMPDIR}/moto-e2d1-instrument-r1-20261201`, SDK `${HOME}/Android/Sdk`, JDK 25 y NIX_LD indicados en el informe E2-D1. `javac`, D8, aapt2, firma y verificación terminaron exit 0; avisos de Java 8 obsoleto y acceso nativo restringido de JDK 25. No se ejecutaron pruebas host de comportamiento ni Android: compilar no prueba lifecycle.
+
+APK de instrumentación R1 (evidencia o artefacto local no incluido): SHA-256 `703482a06b56e5c66edea1ebb363e17119cd09c12bcb0386f164cde6b13962f4`; package `org.motoprint.e2d1.test`, target `org.motoprint.e2d1`, minSdk 24/target 28. Firma v2/v3 validada, certificado SHA-256 `<HUELLA_CERTIFICADO_LOCAL>`, coincidente con artefactos instalados documentados. `aapt` no muestra permisos declarados y `audit-apk.py` pasó sin símbolos USB físicos buscados ni bibliotecas `.so`. El manifiesto test heredado no deshabilita backup. La auditoría es estática y la firma coincidente no autoriza actualizar el paquete ya instalado.
+
+## Validación posterior propuesta, no ejecutada
+
+1. Revisar fuente y APK exactos, SHA, firma, manifiesto y estado de ambos paquetes instalados, sin borrar datos ni reemplazar nada. El test R1 tiene el mismo package que la instrumentación ya instalada; instalarlo sería una **actualización**, no una instalación independiente. Requiere decisión y autorización explícitas posteriores con procedimiento que preserve datos y verifique identidad; no intentar desinstalar ni limpiar para sortear firma o estado.
+2. Antes de ejecutar, verificar que la reserva no se consumió y que fakeRuns=0 mediante evidencia de lectura adecuada, sin reanudar trabajos. Verificar API/build, ausencia de impresora en el alcance y revisar que la prueba no incluye backend físico. La autorización para investigar no habilita estos pasos de escritura o ejecución en Moto.
+3. Ejecutar R1 una sola vez tras autorización; conservar salida íntegra y `lifecycle_events`, código ADB e `INSTRUMENTATION_CODE`. Exigir PASS explícito, primera referencia, solicitud de recreación, `created` y `resumed` de una referencia distinta, estado sin reserva/fakeRuns y permiso simulado correcto. Revisar además eventos de la instancia original; un timeout o secuencia incompleta es NO-GO/inconcluso, sin repetición automática.
+4. Separar este resultado del escenario con trabajo activo, muerte real de proceso e impresión, que seguirían pendientes. La salida en sí no demuestra comportamiento USB ni permisos reales.
+
+No se modificaron los paquetes instalados, la app principal, E2-D1-B ni Print Bridge; no se usó ADB, USB físico, impresión ni operaciones Git de escritura.
+
+> Las referencias a evidencias operativas señalan archivos locales no versionados; pueden no estar disponibles en otros checkouts.
+
+> Las rutas de esta versión usan parámetros o marcadores; la evidencia operativa original se conserva solo localmente.

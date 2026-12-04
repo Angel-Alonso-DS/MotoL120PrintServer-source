@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.motoprint.e2d1.test">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+  <application android:label="E2-D1 instrumentation" android:debuggable="true" />
+  <instrumentation android:name=".LifecycleInstrumentation" android:targetPackage="org.motoprint.e2d1" />
+</manifest>

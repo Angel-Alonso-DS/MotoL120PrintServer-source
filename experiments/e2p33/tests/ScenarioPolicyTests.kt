@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package org.motoprint.e2p33
+import java.util.concurrent.CountDownLatch
+fun main() {
+    val gate=CountDownLatch(1); val other=CountDownLatch(1)
+    check(ScenarioPolicy.capture(false,"old","new",gate)==null)
+    check(ScenarioPolicy.capture(true,"old","old",gate)==null)
+    val captured=ScenarioPolicy.capture(true,"old","new",gate); check(captured===gate)
+    check(ScenarioPolicy.mayRelease(true,"old","new",gate,captured))
+    check(!ScenarioPolicy.mayRelease(false,"old","new",gate,captured))
+    check(!ScenarioPolicy.mayRelease(true,"old","old",gate,captured))
+    check(!ScenarioPolicy.mayRelease(true,"old","new",other,captured))
+    check(!ScenarioPolicy.mayRelease(true,"old","new",gate,null))
+    check(ScenarioPolicy.concurrent(listOf("COMPLETED","REJECTED"))=="SUCCESS_AND_REJECTION")
+    check(ScenarioPolicy.concurrent(listOf("BLOCKED","BLOCKED"))=="INCONCLUSIVE")
+    check(ScenarioPolicy.concurrent(listOf("COMPLETED","BLOCKED_OR_UNCERTAIN"))=="INCONCLUSIVE")
+    check(ScenarioPolicy.storage("EMPTY","EMPTY",false,true)=="INITIALIZE")
+    check(ScenarioPolicy.storage("EMPTY","EMPTY",false,false)=="BLOCK")
+    check(ScenarioPolicy.storage("EMPTY","EMPTY",true,true)=="BLOCK")
+    check(ScenarioPolicy.storage("READY","EMPTY",false,true)=="BLOCK")
+    check(ScenarioPolicy.storage("EMPTY","READY",false,true)=="BLOCK")
+    check(ScenarioPolicy.storage("READY","READY",false,true)=="READY")
+    check(ScenarioPolicy.storage("READY","READY",true,true)=="READY")
+    check(ScenarioPolicy.evidenceCoherent(null,false))
+    check(ScenarioPolicy.evidenceCoherent("AUTHORIZED",false))
+    check(!ScenarioPolicy.evidenceCoherent("RESERVED",false))
+    check(!ScenarioPolicy.evidenceCoherent("STARTED",false))
+    check(!ScenarioPolicy.evidenceCoherent("COMPLETED",false))
+    check(!ScenarioPolicy.evidenceCoherent(null,true))
+    check(ScenarioPolicy.evidenceCoherent("RESERVED",true))
+    println("A4 recreation eligibility and concurrency classification PASS")
+}

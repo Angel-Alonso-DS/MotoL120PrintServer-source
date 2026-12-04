@@ -1,0 +1,41 @@
+# E2-C2 — Integridad y auditoría sin hardware
+
+> Registro histórico de la estrategia de snapshot en archivo. La implementación posterior usa memoria privada; sus resultados y límites actuales se documentan en E2C2-MEMORIA-PRIVADA.md (evidencia o artefacto local no incluido). Este informe conserva los resultados de la versión anterior.
+
+**Resultado: GO para la corrección y las regresiones simuladas; NO-GO para impresión física.** E2-C2 continúa bloqueada: el snapshot no es inmutable de forma garantizada y las verificaciones posteriores pueden detectar una alteración cuando ya se haya entregado una parte o la totalidad del flujo. Harían falta una estrategia de fuente inmutable o equivalente, validación de su integración física, evidencia sobre la preparación ESC/P2 y autorización humana específica. Ninguna prueba de esta fase utilizó ADB, instaló una APK ni accedió a USB físico.
+
+## Causa raíz y corrección
+
+El controlador verificaba longitud y SHA-256 al crear el snapshot, pero después lo abría de nuevo y trataba cualquier EOF como fin correcto. Una truncación entre ambas lecturas causaba `success=true` aunque el transporte hubiera aceptado menos bytes. Se reproduce con un transporte falso que trunca el archivo temporal en `open`, tras la validación inicial.
+
+[Core.kt](../../experiments/e2c1/common/src/org/motoprint/e2c1/Core.kt) conserva los metadatos esperados, cuenta por separado `bytesRead` del snapshot y `bytes` aceptados, rechaza lectura sin progreso, exceso y EOF prematuro, y verifica el hash de los bytes leídos y la longitud aceptada. Mantiene escrituras parciales. Finalmente relee el snapshot para detectar cambios en regiones ya leídas. Los errores de longitud/hash producen `INVALID_JOB`; se conservan llamadas, conteos, detalle y duración. Si un backend marcado como físico falla después de iniciar una escritura, `physicalOutcomeUncertain` es verdadero. El controlador no reintenta el trabajo y ejecuta liberación/cierre mediante `finally`.
+
+Esta estrategia **detecta** corrupción, no garantiza inmutabilidad ni evita que bytes alterados lleguen al dispositivo antes de detectarla. Una modificación concurrente durante la verificación final, o después de ella, tampoco puede excluirse por completo. El hash posterior no prueba que no haya ocurrido impresión parcial. La exclusión mutua es por proceso y solo entre ejecuciones a través de `TransferController`; una futura integración debe impedir acceso paralelo directo al backend. Las excepciones genéricas siguen clasificándose como `SOURCE`, aunque su detalle incluya clase/mensaje y el origen pueda ser transporte o callback: revisar clasificación antes de uso físico.
+
+## Pruebas y flujo E1-B
+
+La copia `${TMPDIR}/e1b-prn-review.pmYEoS/e1b-1.prn` estaba disponible, medía 1.674.316 bytes y tenía SHA-256 `75ffab7b9ae9d990d1d108f6c8ca5d1ba1a87aa6afd7dcfde6236736cbad355e`. El original no se modificó. `/tmp` puede limpiarse: conservar otra copia antes de depender de ella.
+
+La suite existente (evidencia o artefacto local no incluido) pasó con selección, permiso, apertura/reclamación, parciales, timeout simulado, negativo, cancelación, desconexión, concurrencia, limpieza y no reintento. La prueba del PRN real (evidencia o artefacto local no incluido) comparó cada byte de entrada y salida en modo completo y parcial; 103 y 107 llamadas simuladas respectivamente, una liberación y un cierre en cada caso. Las regresiones con el PRN (evidencia o artefacto local no incluido) y datos sintéticos (evidencia o artefacto local no incluido) comprobaron EOF prematuro tras validación, truncación durante la lectura, corrupción del mismo tamaño, alteración de región ya leída, extensión, entrada truncada/corrupta, lectura sin progreso y fallo tras aceptar un prefijo. Se rechazaron las copias descartables antes de abrir y se comprobó incertidumbre física simulada sin reintento tras una escritura. Ninguno de los dobles usa USB Android.
+
+Ejecutar `test.sh`, `test-real.sh` y `test-integrity.sh` en [tools](../../experiments/e2c1/tools/) con `JAVA_HOME`, `KOTLIN_HOME` y `TEST_DIR` nuevo; para datos reales establecer `PRN_FILE` a una copia del E1-B. El informe E2-C1 conserva las rutas del entorno usado. Las regresiones modifican exclusivamente copias descartables y snapshots temporales.
+
+Un build posterior de la variante de simulación, aislado en `${TMPDIR}/moto-e2c2-build2/e2c1-debug.apk`, compiló también el backend físico por separado. Su SHA-256 es `093cabb89e0c3874b458da8741e280e8e5dc7eada11ed1d03b6510909370889f`. La auditoría de ese APK no encontró el backend físico, símbolos Android USB ni bibliotecas nativas; manifiesto sin permisos declarados y firma verificada. Logs de build y auditoría (evidencia o artefacto local no incluido). La APK anterior de E2-C1 en `artifacts/` **no incluye esta corrección** y se conservó sin sobrescribir. No se instaló ninguna APK.
+
+## Auditoría del backend físico
+
+[AndroidUsbTransport.kt](../../experiments/e2c1/physical/src/org/motoprint/e2c1/AndroidUsbTransport.kt) valida VID/PID `04B8:005E`, clase de dispositivo 0 o 7 y una interfaz 0, alterna 0, clase/subclase/protocolo 7/1/2 con endpoint `04`, BULK y paquete 64. Comprueba conexión y permiso, abre con `openDevice` y reclama con `claimInterface(..., false)`. `write` limita cada llamada a 16.384 bytes y exige timeout positivo; las escrituras parciales, cancelación, desconexión y no reintento son responsabilidad del mismo controlador común probado con fake. El `finally` del controlador llama a `close` incluso si `open` falla después de abrir; `close` intenta liberar si se reclamó y cierra incluso si falla la liberación.
+
+La inspección no encontró comandos de mantenimiento ni transferencias de control o lectura IN. El timeout negativo de Android puede significar varias causas, no necesariamente un timeout identificable. La disponibilidad del dispositivo y el permiso pueden cambiar entre comprobación y operación; se registran errores pero la auditoría estática no demuestra comportamiento del controlador USB real. La implementación física no incorpora por sí sola UI, petición de permiso, selección del trabajo, registro persistente ni una puerta de autorización. Compilarla aislada no la valida en Android. Los bytes aceptados por USB no equivalen a impresión física satisfactoria.
+
+## Procedimiento propuesto, aún no autorizado
+
+1. Resolver y probar la inmutabilidad o protección equivalente del snapshot, las ventanas de carrera y la clasificación de errores; revisar cómo integrar y limitar a una operación física. Investigar si el flujo ESC/P2 requiere alguna preparación, sin inventar ni añadir comandos. Cotejar el diagnóstico E2-A original si aparece.
+2. Verificar una copia del E1-B por tamaño, SHA-256 y procedencia; confirmar identidad Epson, interfaz, endpoint, permiso y ausencia de competencia. Revisar papel, tinta y estado de la impresora y detener temporalmente Print Bridge sin modificarlo. Preparar registro exportable y procedimiento de parada/recuperación.
+3. Presentar la variante física y su auditoría para revisión. Obtener **confirmación explícita del usuario para una única impresión** antes de instalar o ejecutar esa variante; esta autorización no existe actualmente.
+4. Si se autoriza, iniciar una sola operación deliberada. Registrar hash/tamaño, bytes leídos, bytes aceptados por USB, llamadas, estado final, errores, liberación y cierre. Observar y documentar físicamente el papel y el color; una transferencia completa no implica impresión correcta.
+5. Ante error, desconexión, cancelación o discrepancia después de iniciar la primera llamada, marcar resultado físico incierto, detenerse y conservar evidencia. No reenviar ni reintentar automáticamente. Evaluar con el usuario estado del papel, impresora y recuperación segura antes de cualquier acción adicional; no introducir resets, mantenimiento ni fuerza. Después limpiar la aplicación y archivos experimentales conforme al procedimiento aprobado y restaurar Print Bridge a elección del usuario.
+
+La rama `dev` y el trabajo previo no confirmado se conservaron; no se crearon commits ni ramas.
+
+> Las rutas de esta versión usan parámetros o marcadores; la evidencia operativa original se conserva solo localmente.

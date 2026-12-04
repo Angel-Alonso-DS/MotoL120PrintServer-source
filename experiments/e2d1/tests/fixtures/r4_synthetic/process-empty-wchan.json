@@ -1,0 +1,1 @@
+{"stdout": "USER PID PPID VSIZE RSS WCHAN PC NAME\nsynthetic 125   1     1000   500              00000000 S synthetic_process\n"}

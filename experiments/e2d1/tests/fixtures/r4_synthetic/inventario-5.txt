@@ -1,0 +1,6 @@
+cmd=synthetic
+exit=0
+total 32
+drwxrwx--x 2 synthetic synthetic 4096 2026-01-01 00:00 .
+drwx------ 5 synthetic synthetic 4096 2026-01-01 00:00 ..
+-rw------- 1 synthetic synthetic 501 2026-01-01 00:00 informe.txt

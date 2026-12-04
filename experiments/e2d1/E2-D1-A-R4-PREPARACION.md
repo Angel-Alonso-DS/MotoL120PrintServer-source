@@ -1,0 +1,54 @@
+# E2-D1-A-R4 — preparación final de actualización R1
+
+**GO de preparación documental para considerar una nueva autorización. NO-GO del preflight observado: Moto B pasó a `offline` antes de verificar los hashes instalados y el proceso.** Autorización de actualización: no concedida en esta fase. Actualización efectiva: no realizada. Ejecución instrumentada: no realizada ni autorizada. El preflight deberá repetirse completo inmediatamente antes de cualquier operación futura.
+
+## Evidencia y criterio
+
+El usuario declaró: «Desde la instrumentación fallida no he abierto org.motoprint.e2d1, importado PRN ni iniciado simulaciones». Es **información proporcionada por el usuario**, no observación independiente del dispositivo. El análisis [R3](E2-D1-A-R3-INFORME.md) y las fuentes muestran que importar requiere selector y puede crear worker sin reserva; simular requiere confirmación y reserva. La prueba original no incluía ninguna de esas acciones. El estado persistente y los registros son indicios complementarios, no lectura directa de `running` o `importing`.
+
+Para este procedimiento se sustituye el requisito anterior de demostrar directamente ambos booleanos por **ausencia de trabajo razonablemente sustentada**, siempre que coincidan la declaración, acciones conocidas, fuente, estado persistente, ausencia de nuevos PRN/temporales/reservas/eventos de importación o simulación, ausencia de evidencia positiva de trabajo y control del dispositivo durante la futura operación. No se afirma que el engine esté definitivamente inactivo. Un worker transitorio, registro best effort fallido o interacción concurrente pueden no dejar señales visibles; las lecturas no son una instantánea atómica.
+
+## Evidencia obtenida en esta preparación
+
+Se leyeron informes R1, R2, resultado R2, R3, `JobEngine`, `LifecyclePolicy` e instrumentación R1. Rama `dev` con cambios sin seguimiento anteriores preservados. El APK local R1 tiene SHA-256 `703482a06b56e5c66edea1ebb363e17119cd09c12bcb0386f164cde6b13962f4`; `apksigner` verificó v2/v3 y certificado `<HUELLA_CERTIFICADO_LOCAL>`. `aapt` confirmó package `org.motoprint.e2d1.test`, instrumentación hacia `org.motoprint.e2d1`, minSdk 24/target 28, sin permisos; auditoría DEX pasó sin símbolos USB físicos buscados ni bibliotecas nativas. Es auditoría estática, no prueba runtime.
+
+En las primeras consultas ADB read-only: un Moto G (4) en `${SERIAL_ADB}`; ADB 35.0.2, API 24, build `<BUILD_LOCAL>`; usuarios 0 activo y 10 invitado. `dumpsys` informó app principal code 1, UID/appId <ID_LOCAL>, test code 0, UID/appId <ID_LOCAL>, instalado para ambos usuarios; rutas `${RUTA_APK_ANDROID}/org.motoprint.e2d1-1/base.apk` y `${RUTA_APK_ANDROID}/org.motoprint.e2d1.test-1/base.apk`, keyset 75. En usuario 0 `shared_prefs` estaba vacío, `files` contenía únicamente `informe.txt` de 501 bytes, con los mismos eventos de R2/R3 y sin importación/confirmación/fake; directorio privado del test vacío. Datos privados del usuario adicional no se inspeccionaron. Salidas en evidencias de preparación (evidencia o artefacto local no incluido).
+
+**Condición de parada observada:** durante los comandos de lectura del APK, ADB devolvió `error: device offline`. Las tuberías `adb ... | sha256sum` devolvieron exit global 0 y SHA-256 de entrada vacía `e3b0c442...b855` porque la última etapa terminó correctamente. **No son hashes de los APK y no validan su identidad.** Después, una segunda lectura de hash y `ps` se lanzaron en el mismo lote de consultas antes de evaluar el error; también fallaron por offline. No hubo acciones de escritura en el dispositivo. Esta es una limitación de la orquestación de esta preparación: en la futura operación cada lectura debe evaluarse secuencialmente y detenerse inmediatamente al primer fallo. No se debe confiar en exit de una tubería sin `pipefail` y validación de salida. Los hashes instalados de R2 son evidencia histórica, no verificación actual. No se intentó reconectar ni corregir el teléfono.
+
+## Preflight futuro reproducible — solo lectura
+
+Solo tras autorización posterior para la actualización y con el dispositivo bajo control del usuario, crear un directorio de evidencia nuevo sin sobrescribir. Ejecutar y registrar **cada paso secuencialmente**, comando, hora, salida completa y exit; ante error, offline o salida inesperada detenerse antes del siguiente paso:
+
+1. `adb version`, `adb devices -l`; exigir un único Moto B autorizado. Con `adb -s ${SERIAL_ADB} shell getprop ro.build.version.sdk` exigir `24`; `... getprop ro.build.display.id` exigir `<BUILD_LOCAL>`; ADB debe ser 35.0.2. `... shell pm list users` debe concordar con usuarios autorizados conocidos; un cambio requiere revisión. Reconfirmar que la declaración del usuario y control exclusivo siguen vigentes al momento de operar, sin convertirla en observación técnica.
+2. Para cada package exacto `org.motoprint.e2d1` y `org.motoprint.e2d1.test`, ejecutar `... shell pm path <PACKAGE>` y `... shell dumpsys package <PACKAGE>`; cotejar package, usuarios, appId/UID, versionCode/name, ruta y firma reportada con R2/R4. Valores previos: app <ID_LOCAL>, code 1; test <ID_LOCAL>, code 0, ambos instalados para 0 y 10. No usar solo un identificador numérico de keyset como certificado.
+3. Verificar APK instalado por lectura de la ruta **recién obtenida**, no asumir que la ruta continúa igual. Por ejemplo, con Bash `set -o pipefail` y `adb -s ${SERIAL_ADB} exec-out cat <RUTA_BASE_APK> | sha256sum`; capturar salida y exit de cada etapa (`PIPESTATUS`) inmediatamente, exigir ambos 0 y una salida SHA válida. App esperada `5a012e140fcf5cf9ee569b56883c06ab11b6c4c11ce0c03d4308fe97a316bfaa`, test original `cbb32ec8e0feb0a1598bf82d793b66c37cf19ee6fe61d6707f6712617b8e0555`. Igualdad exacta identifica los bytes del artefacto original local cuya firma se audita; no inferir certificado solo del nombre de package.
+4. Verificar `sha256sum experiments/e2d1/artifacts/e2d1-test-r1.apk`, `bash <SDK>/build-tools/36.1.0/apksigner verify --verbose --print-certs <APK_R1>`, `aapt dump badging`, `aapt dump permissions`, `aapt dump xmltree <APK_R1> AndroidManifest.xml`, y `python3 experiments/e2d1/tools/audit-apk.py <APK_R1>`. Exigir hash y certificado indicados, v2/v3, package exacto de test, target principal, minSdk 24/target 28, sin permisos y sin símbolos USB físicos buscados ni `.so`. No recompilar si difiere. Comparar versiones: test original instalado code 0; manifiesto R1 omite code/name como original; verificar resultado efectivo después. Auditar también manifiestos/firma de originales locales y cotejar con sus hashes instalados.
+5. Sin abrir app, `adb ... shell run-as org.motoprint.e2d1 ls -la shared_prefs`, `... ls -la files`, `... cat files/informe.txt` e inventario de `org.motoprint.e2d1.test` con `run-as ... ls -la`. Si hay archivos, leer/hash de manera dirigida y preservar el inventario y bytes relevantes; si no existe `one-shot.xml`, registrar ausencia y valores por defecto del código como inferencia, no como lectura de RAM. Si aparece `.bak`, PRN, temporal, archivo adicional o reserva, detener y revisar; no borrar ni recuperar. Cotejar informe con copia de R2/R3 y buscar eventos nuevos de importación, confirmación o fake. Las lecturas de `run-as` son del usuario 0; no intentar acceder indebidamente al privado del 10.
+6. Consultar `adb ... shell ps` y filtrar localmente nombres exactos de ambos packages; registrar PID o ausencia y comparar con R3. `ps` no verifica todos los workers ni los campos volátiles. Una Activity visible no debe abrirse para inspeccionar. Repetir inventario si transcurrió tiempo significativo; si varía o hay evidencia de actividad concurrente, parar. Registrar declaración del usuario, límites, datos del invitado no inspeccionados y que el control del dispositivo no convierte las consultas en atómicas.
+
+## Actualización futura — NO EJECUTADA
+
+Con **autorización explícita posterior**, preflight satisfactorio inmediatamente anterior y aceptación del riesgo residual, ejecutar exactamente una vez:
+
+```sh
+adb -s ${SERIAL_ADB} install -r experiments/e2d1/artifacts/e2d1-test-r1.apk
+```
+
+Registrar comando, salida completa, exit y hora. El manifiesto del APK debe identificar exclusivamente `org.motoprint.e2d1.test`; no usar otros flags, downgrade, desinstalación o limpieza. No reintentar ante error, timeout o resultado ambiguo; solo lecturas para conservar evidencia. La instrucción y declaración de esta fase **no autorizan** el comando.
+
+## Verificación posterior prevista — no ejecutada
+
+Antes de cualquier otra acción, consultar `pm path` y `dumpsys package` de ambos packages y usuarios; leer ambas APK instaladas con `pipefail` y cotejar SHA-256: test R1 esperado `703482...962f4`, app principal esperado `5a012e...bfaa`. Auditar firma/certificado del archivo R1 local y, por igualdad de bytes de instalación, vincularlo a ese certificado; verificar package/target, versión efectiva, UID/appId y rutas coherentes, sin asumir que codePath permanezca idéntico. Repetir inventario de SharedPreferences, PRN/temporales, informes y datos legibles del test, comparando bytes o hashes con la línea base, así como usuarios. Registrar proceso y cambios observables sin asumir que permanezca vivo. La igualdad muestra únicamente conservación de los datos **inspeccionados**; no garantiza datos inaccesibles o futuros, en particular del usuario adicional.
+
+Si existe modificación de APK principal, cambio inexplicado de UID, datos perdidos, hash inesperado, salida incompleta o estado ambiguo, detener; no repetir actualización ni limpiar datos. No ejecutar `LifecycleInstrumentation`: requeriría otra autorización independiente y otro preflight.
+
+## Riesgos y condiciones de parada
+
+Persisten indicadores volátiles inaccesibles, posible worker transitorio, carreras durante la comprobación, registros best effort, posible terminación/alteración de procesos por PackageManager, datos privados no inspeccionados del usuario invitado y ausencia de prueba previa de `install -r` exitoso en este Moto. La coincidencia de firma no garantiza conservación de datos. Parar ante dispositivo/API/build/ADB inesperados, hashes/firma/package diferentes, cambios imprevistos de usuarios/UID, PRN/temporales/reservas nuevas, eventos de importación/simulación, concurrencia, imposibilidad de comparar datos, almacenamiento ambiguo, desconexión o fallo/resultado desconocido de instalación.
+
+No se actualizó o instaló APK, no se ejecutó instrumentación, no se inició ni detuvo app, no se usó fuerza, borrado de datos, USB físico o impresión, y no se modificaron E2-D1-B, Print Bridge ni Git mediante operaciones de escritura.
+
+> Las referencias a evidencias operativas señalan archivos locales no versionados; pueden no estar disponibles en otros checkouts.
+
+> Las rutas de esta versión usan parámetros o marcadores; la evidencia operativa original se conserva solo localmente.

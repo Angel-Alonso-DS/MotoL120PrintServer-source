@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.motoprint.e2p33.diagnostic" android:versionCode="2" android:versionName="0.2">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28"/>
+    <application android:allowBackup="false" android:label="E2-P3.3 Simulado" android:debuggable="true">
+        <activity android:name="org.motoprint.e2p33.MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>

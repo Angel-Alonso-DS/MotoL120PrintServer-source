@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.motoprint.e2c1" android:versionCode="1" android:versionName="0.1-e2c1">
+ <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+ <application android:label="Moto Print E2-C1 Simulación" android:allowBackup="false" android:debuggable="true" android:usesCleartextTraffic="false">
+  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+ </application>
+</manifest>

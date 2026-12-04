@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set +x
+set -euo pipefail
+: "${E2_SIGN_STORE_PASSWORD:?Se requiere E2_SIGN_STORE_PASSWORD exportada}" "${E2_SIGN_KEY_PASSWORD:?Se requiere E2_SIGN_KEY_PASSWORD exportada}"
+: "${BUILD_DIR:?}" "${KOTLIN_HOME:?}" "${JAVA_HOME:?}" "${ANDROID_SDK:?}" "${NIX_LD:?}" "${NIX_LD_LIBRARY_PATH:?}"
+export JAVA_HOME NIX_LD NIX_LD_LIBRARY_PATH PATH="$JAVA_HOME/bin:$PATH"
+project=$(cd "$(dirname "$0")/.." && pwd)
+root="$project/.."; core="$root/e2c2c-persistence"; e3a="$root/e3a-diagnostic"
+tools="$ANDROID_SDK/build-tools/36.0.0"; androidjar="$ANDROID_SDK/platforms/android-36.1/android.jar"
+mkdir "$BUILD_DIR" "$BUILD_DIR/classes" "$BUILD_DIR/dex"
+"$KOTLIN_HOME/bin/kotlinc" -jvm-target 1.8 -classpath "$androidjar" -d "$BUILD_DIR/classes" "$core/common/src/org/motoprint/persistence/"*.kt "$core/android/src/org/motoprint/persistence/AndroidSqlDriver.kt" "$e3a/src/org/motoprint/e3a/SafeAndroidSqlite.kt" "$e3a/src/org/motoprint/e3a/SafeDiagnostics.kt" "$e3a/src/org/motoprint/e3a/Journal.kt" "$project/src/org/motoprint/sqliteprobe/"*.kt
+jar cf "$BUILD_DIR/classes.jar" -C "$BUILD_DIR/classes" .
+java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 24 --lib "$androidjar" --pg-conf "$project/tools/r8-rules.pro" --output "$BUILD_DIR/dex" "$BUILD_DIR/classes.jar" "$KOTLIN_HOME/lib/kotlin-stdlib.jar"
+"$tools/aapt2" link -I "$androidjar" --manifest "$project/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 28 -o "$BUILD_DIR/base.apk"
+python3 - "$BUILD_DIR" <<'PY'
+import pathlib, sys, zipfile
+p = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(p / 'base.apk', 'a') as z:
+    for dex in sorted((p / 'dex').glob('*.dex')): z.write(dex, dex.name)
+PY
+"$tools/zipalign" -f 4 "$BUILD_DIR/base.apk" "$BUILD_DIR/aligned.apk"
+keytool -genkeypair -keystore "$BUILD_DIR/probe.keystore" -storepass:env E2_SIGN_STORE_PASSWORD -keypass:env E2_SIGN_KEY_PASSWORD -alias probe -dname 'CN=SQLite probe test' -keyalg RSA -keysize 2048 -validity 30 -noprompt >/dev/null 2>&1
+bash "$tools/apksigner" sign --ks "$BUILD_DIR/probe.keystore" --ks-pass env:E2_SIGN_STORE_PASSWORD --key-pass env:E2_SIGN_KEY_PASSWORD --out "$BUILD_DIR/sqliteprobe.apk" "$BUILD_DIR/aligned.apk"
+bash "$tools/apksigner" verify --verbose --print-certs "$BUILD_DIR/sqliteprobe.apk"
+"$tools/aapt" dump badging "$BUILD_DIR/sqliteprobe.apk"
+sha256sum "$BUILD_DIR/sqliteprobe.apk"

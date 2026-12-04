@@ -1,0 +1,27 @@
+# E3-A-R4 — continuidad experimental aislada
+
+## Veredicto: NO-GO para actualizar en Android
+
+La implementación y el APK están disponibles para revisión, pero no se ha demostrado el requisito estricto de detectar cualquier cambio de inventario en API 24. La instantánea usa nombres, tipo, dispositivo, inodo, tamaño, permisos, propietario, enlaces y `st_mtime`/`st_ctime`; en API 24 estos tiempos tienen resolución de segundos. Un cambio del contenido de igual tamaño en el mismo segundo puede escapar a esa comparación sin que cambien los demás atributos. La aplicación no abre ni modifica las bases históricas y solo usa un proceso/worker, pero esas condiciones no demuestran ausencia absoluta de otro escritor. Abrir los archivos para verificar su contenido durante la autorización contradiría la restricción de no abrir bases históricas. Se requiere revisión de esa brecha y de la política de aislamiento antes de autorizar la actualización. Véase [StructStat](https://developer.android.com/reference/android/system/StructStat): los campos de segundos existen desde API 21, mientras los campos con nanosegundos se añadieron en API 27.
+
+Tampoco se ha ejecutado en Android la nueva secuencia de reservar un archivo vacío y abrirlo sin `CREATE_IF_NECESSARY`. Las pruebas con SQLite JDBC y stubs son útiles pero no demuestran el comportamiento Android ni la conservación del dispositivo. La base anterior no se ha abierto ni modificado en esta etapa.
+
+## Arquitectura
+
+`Work.scan` enumera nombres y auxiliares; una identidad distinta de la sesión activa se clasifica bloqueada sin abrir SQLite. La nueva acción `SOLICITAR SESIÓN AISLADA NUEVA` prepara un inventario de metadatos `lstat` desde el directorio privado, valida nombres reconocidos, auxiliares, archivos regulares, enlace único, identidades distintas y máximo configurable `MAX_EXPERIMENTAL_BASES=3`. Una segunda pulsación presenta la lista y requiere confirmación explícita. Cancelación o reinicio pierden el token en memoria; se consume cuando vuelve una selección SAF válida. No autoriza reserva o transporte.
+
+Antes de crear, se registra la intención en el informe con sync; se compara el inventario confirmado con otro nuevo. `File.createNewFile()` reserva exclusivamente un nombre UUID ausente; se vuelve a comparar el inventario y se comprueba que el archivo sea regular, vacío, de enlace único y de identidad diferente a las históricas. SQLite abre solo ese archivo con `OPEN_READWRITE | NO_LOCALIZED_COLLATORS` sin CREATE y con handler no destructivo. Un fallo conserva el archivo y queda bloqueado; nunca se elimina automáticamente. La operación está sincronizada por proceso; no es un bloqueo entre procesos o una garantía frente a modificación adversaria del filesystem.
+
+Tras importación la base nueva queda PREPARED. La autorización aislada no autoriza reservar: el botón de reserva mantiene su diálogo de confirmación y rechazo de reintentos. Antes de reservar se comprueba otra vez el inventario histórico excluyendo únicamente los archivos de la sesión activa. Los repositorios y snapshots antiguos no se reanudan y el núcleo permanece inalterado. Al agotarse el límite se muestra el inventario y se bloquea la creación; archivos reservados pero fallidos cuentan como bases y pueden agotar el cupo. La continuidad no borra, migra ni intenta recuperar la base bloqueada.
+
+La lista y el registro son evidencia diagnóstica. Los estados históricos se muestran bloqueados sin afirmar si hubo una reserva. El registro de etapas usa el diario privado existente; si falla antes de crear se detiene, y si falla después se conservan los archivos sin reintentos automáticos. No existe garantía de atomicidad conjunta entre diario y SQLite ante pérdida de energía. Se debe tratar cualquier etapa ambigua como bloqueada.
+
+## Pruebas y límites
+
+La suite host E3-A pasó autorización/cancelación/reinicio modelado, inventario alterado y desconocido, límite, enlaces y objetos inesperados, creación atómica concurrente, colisión, preservación de fixture y auxiliar, señal de corrupción con stubs, snapshots ajenos, reserva previa consumida, importación truncada y fallos SQLite/diario. Se comprobó además SQLite JDBC abriendo un archivo vacío previamente creado en modo `rw`, y que `mode=rw` no crea un archivo ausente. El harness de `AndroidInventory` ejecuta el código de creación contra stubs de Android: no demuestra las llamadas reales del framework ni el filesystem del Moto. Las pruebas de Activity/reinicio son modeladas en host. La regresión del núcleo E2C2C pasó: E1-B, 103 fragmentos, snapshot exacto, 35 fallos transaccionales, 10 fallos de importación, corrupción y reapertura. Warnings: SLF4J sin binding, acceso nativo JDBC JDK25 y contención temporal hsperfdata.
+
+## APK y auditoría
+
+`e3a-r4-diagnostic.apk` SHA-256 `0c3d75d59c7c2e1c08557834c5df01c64e5e0866a10f83a28c78d8a74355c4bb`; package `org.motoprint.e3a.diagnostic`, versionCode 4, minSdk 24, targetSdk 28, compileSdk 36. Firma v2/v3 verificada y certificado igual al instalado anteriormente. No declara permisos; solo Activity lanzadora, sin referencias DEX buscadas a USB, bulkTransfer, AndroidUsbOperations, R1/R2 o Print Bridge. Auditor API sobre metadata local: 108 clases, 229 métodos, 9 campos, sin posteriores a API 24/no resueltos/retirados. No hay android.jar API24 ni lint y la búsqueda no cubre reflexión ni semántica runtime.
+
+No se usó ADB, no se instaló ni ejecutó APK, no se accedió al Moto y no se crearon commits. La aceptación futura debe requerir autorización específica; no autoriza R2 ni impresión.

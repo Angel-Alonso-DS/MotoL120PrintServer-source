@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.motoprint.e2p1.physical" android:versionCode="1" android:versionName="0.1-local">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+  <uses-feature android:name="android.hardware.usb.host" android:required="true" />
+  <application android:label="Moto Print E2-P1 USB diagnostics" android:allowBackup="false" android:usesCleartextTraffic="false" />
+</manifest>
