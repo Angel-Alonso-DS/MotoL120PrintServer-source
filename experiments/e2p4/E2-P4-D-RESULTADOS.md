@@ -1,6 +1,6 @@
-# E2-P4-D: primera impresión física a color (preparación)
+# E2-P4-D: primera impresión física a color
 
-Preparado el 2026-12-13 en host, en la rama `e2p4-d-print` (desde `15d7704`). **Nada se ha ejecutado en el teléfono ni en la impresora:** sin ADB, instalación, dispositivo ni clave privada. La impresión está **PENDIENTE DE AUTORIZACIÓN**.
+Preparado el 2026-12-13 en host, en la rama `e2p4-d-print` (desde `15d7704`). La preparación se hizo sin ADB, instalación, dispositivo ni clave privada; la [ejecución en el teléfono](#ejecución-en-dispositivo-2026-12-13) es posterior y está al final.
 
 ## Diseño
 
@@ -41,7 +41,7 @@ Ese APK no sirve para instalar; el definitivo tendrá otro hash.
 
 ## Límites
 
-- **Nunca se ha enviado un byte con este código a la L120.** Las pruebas usan un mock: no demuestran el comportamiento de `bulkTransfer`, del teléfono ni de la impresora.
+- Las pruebas host usan un mock: no demuestran el comportamiento de `bulkTransfer`, del teléfono ni de la impresora; lo observado en ellos es solo la ejecución descrita al final.
 - `COMPLETED` significa que USB aceptó todos los bytes, no que haya papel impreso ni color correcto.
 - Si `bulkTransfer` agota el tiempo devuelve -1 y puede haber transferido parte: `aceptados` es entonces una cota inferior.
 - El tiempo de espera es por llamada (60 s); no hay límite total.
@@ -49,9 +49,9 @@ Ese APK no sirve para instalar; el definitivo tendrá otro hash.
 - La pantalla encendida no impide que alguien pulse el botón de encendido o cambie de aplicación. La app no usa un servicio en primer plano.
 - No garantiza ejecución exactamente una vez: bases nuevas (reinstalar o borrar datos) permiten otra impresión.
 
-## Procedimiento — PENDIENTE DE AUTORIZACIÓN
+## Procedimiento propuesto
 
-Nada de esta sección se ha ejecutado.
+Escrito antes de la ejecución; lo ocurrido está en la sección siguiente.
 
 1. **Build definitivo** con la clave local de pruebas (`BUILD_DIR` nuevo; copiar antes el PRN fuera de `/tmp`):
    ```sh
@@ -72,3 +72,50 @@ Nada de esta sección se ha ejecutado.
     - Técnico: `COMPLETED`, `aceptados=1674316`, `aperturas=1`, `limpieza=OK`, `consentimiento=CONSUMED` y segundo `run` `REJECTED` con 0 aperturas.
     - En papel, confirmado por la persona: bandas de color C, M e Y visibles.
 11. **Si el resultado es `UNCERTAIN`** (o g muestra `RESERVED`/`STARTED` tras cerrarse la app): **no reintentar**. Apagar la L120, conservar las evidencias y el papel tal como quedó, documentar y decidir.
+
+## Ejecución en dispositivo (2026-12-13)
+
+**Resultado: PASS**, técnico y en papel.
+
+### APK e instalación
+
+- `org.motoprint.e2p4.print`: 6.455.753 bytes, SHA-256 `39bcf6a9dd5adf3fcbf5717473409b8c68d28f63c5f55d85a461a5e389e5a5dd`.
+- Certificado `<HUELLA_CERTIFICADO_LOCAL>` (clave de prueba local, no de distribución).
+- Instalado solo para el usuario 0; hash verificado en `/data/local/tmp` y en `base.apk`.
+
+### Preflight
+
+API 24; L120 enumerada `04b8:005e`; sin trabajos de impresión activos. Permisos USB previos: solo el UID de la app de ensayo E2-P4-C (sin `bulkTransfer`). Print Bridge sin permiso, detenida y desactivada con `pm disable-user` durante la prueba. Sin preferencias de dispositivo.
+
+### Ejecución
+
+- `COMPLETED`: 1 apertura, 103 llamadas, 1.674.316 bytes leídos y aceptados; `transferencia=SUCCESS`, `limpieza=OK`, `error=null`.
+- Un único consentimiento, `CONSUMED`, usado a los 20,8 s.
+- Transferencia de 29,0 s (eventos 11→12) con `writeTimeoutMs=60000`, sin agotar el tiempo de espera.
+- Segunda ejecución `REJECTED` con 0 aperturas (evento 16).
+- Mismo PID e instancia en los 16 eventos; snapshot con el hash correcto.
+
+### Papel: `PAPER_CONFIRMED_BY_HUMAN`
+
+Esta confirmación consta solo en este informe; las bases no la registran.
+
+- Una hoja carta con el patrón de prueba de Gutenprint en la parte superior izquierda: degradados amarillo, magenta y cian, franja negra, escalas de grises y bandas azul, verde y roja.
+- Diálogo de permiso aceptado sin marcar "predeterminado".
+- En la segunda pulsación de f la impresora no reaccionó.
+
+**Corrección:** la posición esperada que se anticipó (tercio inferior derecho) era errónea; el patrón salió arriba a la izquierda. No indica un fallo.
+
+### Evidencia privada (no versionada)
+
+Capturas, logcat, copias de las bases, volcado y foto del papel. La foto no se publica (metadatos).
+
+| Archivo | SHA-256 |
+|---|---|
+| `e2p4-authority.db` | `e36b51964c20ceca9c0151c95d905ff0ca27557b0da25f2f8e8489b8f9be70ca` |
+| `e2p4-custody.db` | `10c8860c7e7e23f042f6de478b8e75b9b9b98c0277ba33f7c15b680b0745c49b` |
+| `e2p4d-events.db` | `c25762ac9ad3ee6ffdf072fd23f27ec2a3f0bb1472461c29f70d570053b856db` |
+| foto del papel | `1b3a2ac0c3fc5794d18d81a1909e01e5e4f653db5937c73138e90b10a3a46fc3` |
+
+### Límites
+
+Una sola impresión controlada. No evalúa la fidelidad de color frente a una referencia; no prueba exactly-once general, resistencia a pérdida de energía ni atomicidad entre bases; no hay servidor LAN. La aceptación USB y el papel se acreditan por separado.
