@@ -1,10 +1,10 @@
 # Continuidad técnica
 
-Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN; hoy la ruta Android validada es simulada. El cierre confirmado B8 y sus fuentes están en validación; no asumir que E2-P4-A se ejecutó. La reserva E2-D1 permanece consumida.
+Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN; hoy la ruta Android validada es simulada. El cierre confirmado B8 y sus fuentes están en validación; E2-P4-A se implementó y probó después solo con mocks ([resultados](../experiments/e2p4/E2-P4-A-RESULTADOS.md)). La reserva E2-D1 permanece consumida.
 
 Decisiones: mantener separadas simulación y ruta física; no reanudar automáticamente estados inciertos; permiso USB no sustituye consentimiento; bases distintas no tienen commit conjunto atómico; no confundir bytes aceptados con papel. No repetir B0–B7 ni usar el dispositivo para reparar documentación. Conservar evidencia y firma diagnóstica privadas; no usar dicha identidad para distribución. Véanse [evidencias](EVIDENCIAS.md) y [seguridad](../SECURITY.md).
 
-Siguiente tarea de ingeniería, bajo autorización propia: diseñar E2-P4-A con mocks, sin APK físico operable. Cubrir ausencia de consentimiento o permiso, modo simulado, cambio de snapshot/perfil, sustitución o desconexión, confirmación duplicada, pérdida de permiso, fallo de persistencia antes de apertura y solicitud explícita tras recuperación `RESERVED`/`STARTED`; exigir cero aperturas cuando fallen precondiciones y compilar contra API24. Revisar el estado Git y las fuentes actuales antes de implementar. El diagnóstico físico, envío e impresión requieren gates y autorización posteriores.
+Siguiente tarea, bajo autorización propia: E2-P4-B, componer `AndroidUsbPort` dentro de `PhysicalAuthority`, con un reloj basado en `SystemClock.elapsedRealtimeNanos` (`System.nanoTime` no avanza en suspensión profunda) y cierre del acceso público a `PhysicalUsbTransport`; sin APK operable, sin hardware, sin envío. El diagnóstico físico, envío e impresión requieren gates y autorización posteriores.
 
 ## Continuidad del snapshot PUBLICATION-02
 

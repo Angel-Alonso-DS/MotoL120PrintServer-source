@@ -1,6 +1,6 @@
 # Estado y roadmap
 
-Fuente de verdad del estado; para resultados y procedencia véase [validación](VALIDACION.md). B8 cierra B0–B7 con PASS acotado a simulación Android, tras la corrección B1-R1/R2. E2-P4-A fue propuesto: no se encontró implementación ni resultado verificable. La interfaz B5 no actualizó automáticamente el mensaje terminal; consulta durable sí lo mostró.
+Fuente de verdad del estado; para resultados y procedencia véase [validación](VALIDACION.md). B8 cierra B0–B7 con PASS acotado a simulación Android, tras la corrección B1-R1/R2. E2-P4-A (consentimiento y autoridad para el backend físico) está [implementado con mocks (35 casos host) y compilado contra API24](../experiments/e2p4/E2-P4-A-RESULTADOS.md); sin hardware, sin envío, sin impresión. La interfaz B5 no actualizó automáticamente el mensaje terminal; consulta durable sí lo mostró.
 
 **GO:** preparar diseño e integración física controlada mediante mocks. **NO-GO:** transmisión física, impresión, distribución de APK y afirmaciones de producto LAN. La reserva E2-D1 continúa consumida; no restablecerla ni borrar evidencias o datos para repetir escenarios. La aceptación USB no prueba papel y no hay garantía de impresión exactamente una vez.
 
