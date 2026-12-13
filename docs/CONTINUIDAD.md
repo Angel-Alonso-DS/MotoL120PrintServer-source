@@ -1,10 +1,18 @@
 # Continuidad técnica
 
-Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN; hoy la ruta Android validada es simulada. El cierre confirmado B8 y sus fuentes están en validación; no asumir que E2-P4-A se ejecutó. La reserva E2-D1 permanece consumida.
+Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN. El cierre simulado B8 y sus fuentes están en validación. La reserva E2-D1 permanece consumida.
+
+Resumen de E2-P4: A, consentimiento humano y autoridad durable, probados con mocks ([resultados](../experiments/e2p4/E2-P4-A-RESULTADOS.md)); B, backend USB Android detrás de esa autoridad ([resultados](../experiments/e2p4/E2-P4-B-RESULTADOS.md)); C, ensayo en Android 7 con 0 bytes del trabajo, PASS ([resultados](../experiments/e2p4/E2-P4-C-RESULTADOS.md)); D, primera impresión física a color, PASS ([resultados](../experiments/e2p4/E2-P4-D-RESULTADOS.md)).
 
 Decisiones: mantener separadas simulación y ruta física; no reanudar automáticamente estados inciertos; permiso USB no sustituye consentimiento; bases distintas no tienen commit conjunto atómico; no confundir bytes aceptados con papel. No repetir B0–B7 ni usar el dispositivo para reparar documentación. Conservar evidencia y firma diagnóstica privadas; no usar dicha identidad para distribución. Véanse [evidencias](EVIDENCIAS.md) y [seguridad](../SECURITY.md).
 
-Siguiente tarea de ingeniería, bajo autorización propia: diseñar E2-P4-A con mocks, sin APK físico operable. Cubrir ausencia de consentimiento o permiso, modo simulado, cambio de snapshot/perfil, sustitución o desconexión, confirmación duplicada, pérdida de permiso, fallo de persistencia antes de apertura y solicitud explícita tras recuperación `RESERVED`/`STARTED`; exigir cero aperturas cuando fallen precondiciones y compilar contra API24. Revisar el estado Git y las fuentes actuales antes de implementar. El diagnóstico físico, envío e impresión requieren gates y autorización posteriores.
+Siguiente etapa: diseño del servidor LAN. Toda nueva transmisión física requiere autorización expresa.
+
+Print Bridge (com.goodapps.printbridge) permanece desactivada por decisión del usuario; no reactivarla sin indicación expresa.
+
+Publicación: solo mediante merge squash a `main`, sin subir las ramas de trabajo (`fff863b` contiene la huella de un certificado temporal, retirada en `15d7704`).
+
+Duda abierta: las comprobaciones negativas con `rg -q` de `experiments/e2p3/android/tools/compile.sh` y `experiments/e2p3/authority/test.sh` pasan en silencio si falta `rg`. Hay que verificar el entorno de los PASS históricos de E2-P3 y corregirlo en una tarea separada.
 
 ## Continuidad del snapshot PUBLICATION-02
 
