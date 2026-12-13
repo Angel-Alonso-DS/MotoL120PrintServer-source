@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.motoprint.e2p4.dryrun" android:versionCode="1" android:versionName="0.1">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28"/>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+    <application android:label="E2-P4-C Ensayo 0 bytes" android:allowBackup="false" android:debuggable="true">
+        <activity android:name="org.motoprint.e2p4.dryrun.MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
