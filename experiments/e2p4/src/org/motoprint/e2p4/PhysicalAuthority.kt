@@ -2,7 +2,6 @@
 package org.motoprint.e2p4
 
 import org.motoprint.e2c1.*
-import org.motoprint.e2p1.*
 import org.motoprint.e2p32.Custody
 import org.motoprint.persistence.SqlDriver
 import org.motoprint.persistence.SqlTx
@@ -18,6 +17,7 @@ fun interface Clock { fun nanoTime(): Long }
 /**
  * Durable authority plus per-session human consent for the physical route. Own database, PHYSICAL only.
  * The USB port is supplied by the composition root; this file contains no Android USB code.
+ * The only transfer path over that port is the private transport below.
  */
 class PhysicalAuthority(
     private val db: SqlDriver,
@@ -197,7 +197,7 @@ class PhysicalAuthority(
             if (!started) return IntegratedResult("UNCERTAIN", 0, 0, 0)
             val capability = Capability(binding, nonce)
             check(capability.binding.mode == Mode.PHYSICAL && capability.consume())
-            // PhysicalUsbTransport revalidates identity and permission in open and write.
+            // The private transport revalidates identity and permission in open and write.
             val transport = CountedTransport(port, selected)
             val source = object : PrintJobSource {
                 override val metadata = JobMetadata(snapshot.length.toLong(), snapshot.sha256)
@@ -222,23 +222,59 @@ class PhysicalAuthority(
         return true
     }
 
-    /** Counts connections and writes and records cleanup; the USB sequence is PhysicalUsbTransport's. */
-    private class CountedTransport(port: UsbPermissionPort, selected: SelectedUsb) : UsbTransport {
+    /**
+     * E2-P1's PhysicalUsbTransport sequence, reachable only from runPhysical. No automatic permission request
+     * or retry; TransferController owns sequencing. Also counts connections and writes and records cleanup.
+     */
+    private class CountedTransport(private val port: UsbPermissionPort, private val selected: SelectedUsb) : UsbTransport {
         var opens = 0; private set
         var writes = 0; private set
         var cleanup = "NOT_ATTEMPTED"; private set
-        private val delegate = PhysicalUsbTransport(object : UsbPermissionPort by port {
-            override fun open(key: String): UsbConnectionPort? = port.open(key).also { if (it != null) opens++ }
-        }, selected)
+        private var connection: UsbConnectionPort? = null
+        private var claimed = false
         override val physical = true
-        override fun connected() = delegate.connected()
-        override fun open() = delegate.open()
+        override fun connected(): Boolean = port.devices().any { it == selected.candidate }
+        override fun open() {
+            if (connection != null) throw TransportException(ErrorCode.OPEN, "already open")
+            // Revalidate uniqueness as well as identity immediately before opening.
+            if (!connected()) throw TransportException(ErrorCode.DISCONNECTED, "device absent or descriptor changed")
+            if (EpsonSelector.select(port.devices()) != selected) throw TransportException(ErrorCode.DEVICE, "selection changed")
+            if (!port.hasPermission(selected.candidate.key)) throw TransportException(ErrorCode.PERMISSION, "USB permission missing")
+            if (!connected()) throw TransportException(ErrorCode.DISCONNECTED, "device disconnected before open")
+            val c = try { port.open(selected.candidate.key) } catch (e: SecurityException) {
+                throw TransportException(ErrorCode.PERMISSION, "USB permission lost during open")
+            } ?: throw TransportException(ErrorCode.OPEN, "open failed")
+            opens++
+            connection = c
+            val ok = try { c.claim(selected.interfaceIndex, false) } catch (e: SecurityException) {
+                throw TransportException(ErrorCode.PERMISSION, "USB permission lost during claim")
+            }
+            if (!ok) throw TransportException(ErrorCode.CLAIM, "claim failed")
+            claimed = true
+        }
         override fun write(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int {
             writes++
-            return delegate.write(buffer, offset, length, timeoutMs)
+            require(offset >= 0 && length in 1..TransferController.MAX_WRITE_BYTES && offset <= buffer.size - length && timeoutMs > 0)
+            if (!connected()) throw TransportException(ErrorCode.DISCONNECTED, "device disconnected")
+            if (!port.hasPermission(selected.candidate.key)) throw TransportException(ErrorCode.PERMISSION, "USB permission lost")
+            val c = connection ?: throw TransportException(ErrorCode.OPEN, "not open")
+            if (!claimed) throw TransportException(ErrorCode.CLAIM, "not claimed")
+            return try { c.bulkOut(selected.interfaceIndex, selected.endpointIndex, buffer, offset, length, timeoutMs) }
+            catch (e: SecurityException) { throw TransportException(ErrorCode.PERMISSION, "USB permission lost during write") }
         }
         override fun close() {
-            try { delegate.close(); cleanup = "OK" } catch (e: Exception) { cleanup = "FAILED"; throw e }
+            try { releaseAndClose(); cleanup = "OK" } catch (e: Exception) { cleanup = "FAILED"; throw e }
+        }
+        private fun releaseAndClose() {
+            val c = connection ?: return
+            var error: Exception? = null
+            try { if (claimed && !c.release(selected.interfaceIndex)) error = IllegalStateException("release failed") }
+            catch (e: Exception) { error = e }
+            finally {
+                try { c.close() } catch (e: Exception) { if (error == null) error = e else error.addSuppressed(e) }
+                connection = null; claimed = false
+            }
+            error?.let { throw it }
         }
     }
 

@@ -1,10 +1,12 @@
 # Continuidad técnica
 
-Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN; hoy la ruta Android validada es simulada. El cierre confirmado B8 y sus fuentes están en validación; E2-P4-A se implementó y probó después solo con mocks ([resultados](../experiments/e2p4/E2-P4-A-RESULTADOS.md)). La reserva E2-D1 permanece consumida.
+Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectura](ARQUITECTURA.md) y [experimentos](../experiments/README.md). El objetivo es explorar Gutenprint → Custody → Authority → TransferController para una futura impresora LAN; hoy la ruta Android validada es simulada. El cierre confirmado B8 y sus fuentes están en validación; E2-P4-A se implementó y probó después solo con mocks ([resultados](../experiments/e2p4/E2-P4-A-RESULTADOS.md)), y E2-P4-B encapsuló el backend USB Android ([resultados](../experiments/e2p4/E2-P4-B-RESULTADOS.md), compilado contra API24). La reserva E2-D1 permanece consumida.
 
 Decisiones: mantener separadas simulación y ruta física; no reanudar automáticamente estados inciertos; permiso USB no sustituye consentimiento; bases distintas no tienen commit conjunto atómico; no confundir bytes aceptados con papel. No repetir B0–B7 ni usar el dispositivo para reparar documentación. Conservar evidencia y firma diagnóstica privadas; no usar dicha identidad para distribución. Véanse [evidencias](EVIDENCIAS.md) y [seguridad](../SECURITY.md).
 
-Siguiente tarea, bajo autorización propia: E2-P4-B, componer `AndroidUsbPort` dentro de `PhysicalAuthority`, con un reloj basado en `SystemClock.elapsedRealtimeNanos` (`System.nanoTime` no avanza en suspensión profunda) y cierre del acceso público a `PhysicalUsbTransport`; sin APK operable, sin hardware, sin envío. El diagnóstico físico, envío e impresión requieren gates y autorización posteriores.
+Siguiente etapa: diagnóstico físico sin envío, que requiere autorización separada. El envío y la impresión requieren gates y autorización posteriores.
+
+Duda abierta: las comprobaciones negativas con `rg -q` de `experiments/e2p3/android/tools/compile.sh` y `experiments/e2p3/authority/test.sh` pasan en silencio si falta `rg`. Hay que verificar el entorno de los PASS históricos de E2-P3 y corregirlo en una tarea separada.
 
 ## Continuidad del snapshot PUBLICATION-02
 

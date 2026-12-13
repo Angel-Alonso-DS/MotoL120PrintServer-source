@@ -2,7 +2,6 @@
 package org.motoprint.e2p4
 
 import org.motoprint.e2c1.*
-import org.motoprint.e2p1.*
 import org.motoprint.e2p31.Authority
 import org.motoprint.e2p32.Custody
 import org.motoprint.persistence.*
