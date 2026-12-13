@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Conservative DEX reference and archive audit, extended from E2-P2; this is not runtime proof.
 
-Usage: audit-apk.py APK ASSET_NAME ASSET_SHA256 | audit-apk.py --self-test
+Usage: audit-apk.py [--print] APK ASSET_NAME ASSET_SHA256 | audit-apk.py [--print] --self-test
+--print audits the build that transfers: bulkTransfer is then required instead of forbidden.
 """
 import hashlib, struct, sys, zipfile
 
@@ -45,6 +46,10 @@ def judge(strings, types, methods):
     missing = [f'{c}->{n}' for c, n in REQUIRED if (c, n) not in methods]
     return forbidden, missing
 
+def allow_bulk_transfer():
+    FORBIDDEN_METHODS.discard('bulkTransfer')
+    REQUIRED.append((USB + 'UsbDeviceConnection;', 'bulkTransfer'))
+
 def self_test():
     clean = (set(), set(), set(REQUIRED))
     assert judge(*clean) == ([], [])
@@ -81,9 +86,13 @@ def audit(apk_path, asset, expected):
 
 if __name__ == '__main__':
     try:
-        if sys.argv[1:] == ['--self-test']:
+        args = sys.argv[1:]
+        if args[:1] == ['--print']:
+            allow_bulk_transfer()
+            args = args[1:]
+        if args == ['--self-test']:
             self_test()
         else:
-            audit(*sys.argv[1:4])
+            audit(*args[:3])
     except (ValueError, OSError, TypeError, zipfile.BadZipFile) as error:
         sys.exit(f'ERROR: {error}')

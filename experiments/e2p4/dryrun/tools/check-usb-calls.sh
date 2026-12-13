@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Usage: check-usb-calls.sh CLASSES_JAR HOST_CLASS ACTIVITY_CLASS NEW_WORK_DIR
+# Usage: check-usb-calls.sh CLASSES_JAR HOST_CLASS ACTIVITY_CLASS NEW_WORK_DIR [--require-bulk]
 # openDevice, claimInterface, releaseInterface and requestPermission of android/hardware/usb may only be
 # referenced by HOST_CLASS; getDeviceList only by HOST_CLASS and ACTIVITY_CLASS.
+# With --require-bulk (print build) bulkTransfer follows the same rule and HOST_CLASS must reference it.
 set -euo pipefail
-jar_file=$(realpath "${1:?}") host=${2:?} activity=${3:?} work=${4:?}
+jar_file=$(realpath "${1:?}") host=${2:?} activity=${3:?} work=${4:?} bulk=${5:-}
 die() { echo "ERROR: $*" >&2; exit 1; }
 # Negative check: passes only when grep ran and found nothing.
 forbid() {
@@ -18,7 +19,9 @@ printf 'forbidden-marker\n' > "$work/selftest.txt"
 if (forbid 'expected' 'forbidden-marker' "$work/selftest.txt") 2>/dev/null; then die 'self-test: a present pattern was not detected'; fi
 
 platform='android/hardware/usb/Usb[A-Za-z]*'
-operations="$platform\.(openDevice|claimInterface|releaseInterface|requestPermission):"
+restricted=(openDevice claimInterface releaseInterface requestPermission)
+case $bulk in '') ;; --require-bulk) restricted+=(bulkTransfer) ;; *) die "unknown option: $bulk" ;; esac
+operations="$platform\.($(IFS='|'; echo "${restricted[*]}")):"
 enumeration="$platform\.getDeviceList:"
 (cd "$work/classes" && jar xf "$jar_file")
 # Every class of the jar whose constant pool names the USB package.
@@ -33,7 +36,8 @@ for class in "${usb_classes[@]}"; do
 done
 # Positive control: the host class really references all five.
 javap -classpath "$jar_file" -c -p -verbose "$host" > "$work/host.txt"
-for operation in openDevice claimInterface releaseInterface requestPermission getDeviceList; do
+for operation in "${restricted[@]}" getDeviceList; do
   grep -qE "$platform\.$operation:" "$work/host.txt" || die "$operation not found in $host"
 done
 echo "USB platform calls confined to $host (getDeviceList also allowed in $activity)"
+[[ -z $bulk ]] || echo "bulkTransfer present in $host and in no other class"

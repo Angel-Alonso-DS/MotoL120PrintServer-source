@@ -24,6 +24,7 @@ class RehearsalController(
     private val record: (String) -> Unit,
     private val prnLength: Int = PRN_LENGTH,
     private val prnSha256: String = PRN_SHA256,
+    private val config: Config = Config(),
 ) {
     companion object {
         const val PRN_LENGTH = 1_674_316
@@ -32,7 +33,22 @@ class RehearsalController(
         const val JOB = "e2p4c-rehearsal"
         const val PROFILE = "L120-LETTER-REFERENCE"
         const val MODE_LABEL = "ENSAYO: 0 BYTES"
+
+        /** What the person reads right after RUN; the durable result is still read back with RESULT. */
+        fun runText(step: Step<PhysicalAuthority.IntegratedResult>): String {
+            val r = step.value ?: return "NO EJECUTADO O SIN RESULTADO\n${step.message}\nNo reintentar; consulte con g)."
+            val advice = when (r.status) {
+                "COMPLETED" -> "Todos los bytes fueron aceptados por USB. No prueba el papel: revise la hoja y consulte con g)."
+                "REJECTED" -> "Este intento no abrió el dispositivo ni envió datos. Consulte con g)."
+                else -> "Resultado físico INCIERTO. NO REINTENTAR. Consulte con g)."
+            }
+            return "RESULTADO: ${r.status}\naperturas=${r.opens}\nllamadas=${r.writes}\naceptados=${r.accepted}\n$advice" +
+                if (step.message.endsWith(LOG_FAILED)) "\n$LOG_FAILED" else ""
+        }
+        private const val LOG_FAILED = "REGISTRO DEL RESULTADO FALLIDO"
     }
+    /** What distinguishes one use of the controller from another; the defaults are E2-P4-C's. */
+    data class Config(val authorization: String = AUTHORIZATION, val job: String = JOB, val modeLabel: String = MODE_LABEL)
     enum class Action { SELECT, PERMISSION, PREPARE, SUMMARY, CONSENT, RUN, RESULT }
     data class Step<out T>(val ok: Boolean, val message: String, val value: T? = null)
     data class Summary(val consent: PhysicalAuthority.ConsentSummary, val mode: String) {
@@ -74,7 +90,7 @@ class RehearsalController(
                 try { body() } catch (e: Exception) { Step(false, "ERROR ${e.javaClass.simpleName}: ${e.message}") }
             available = next()
             return try { record("$action ${if (result.ok) "OK" else "NO"}: ${result.message}"); result }
-                catch (e: Exception) { result.copy(message = result.message + "\nREGISTRO DEL RESULTADO FALLIDO") }
+                catch (e: Exception) { result.copy(message = result.message + "\n$LOG_FAILED") }
         } finally { busy.set(false) }
     }
 
@@ -119,11 +135,11 @@ class RehearsalController(
             val bytes = buffer.copyOf(minOf(count, prnLength))
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
             if (count != prnLength || hash != prnSha256) return@use Step(false, "PRN rechazado: longitud o SHA-256 distintos")
-            val target = PhysicalAuthority.Binding(AUTHORIZATION, JOB, prnLength, prnSha256, PROFILE, choice.candidate.key, PhysicalAuthority.Mode.PHYSICAL)
+            val target = PhysicalAuthority.Binding(config.authorization, config.job, prnLength, prnSha256, PROFILE, choice.candidate.key, PhysicalAuthority.Mode.PHYSICAL)
             authority.initializeEmpty(); custody.initializeEmpty()
-            check(custody.store(AUTHORIZATION, ByteArrayInputStream(bytes), prnLength, prnSha256)) { "custodia no confirmada" }
+            check(custody.store(config.authorization, ByteArrayInputStream(bytes), prnLength, prnSha256)) { "custodia no confirmada" }
             // Module-internal factory; issue() hashes the content again.
-            check(authority.issue(target, ValidatedSnapshot.create(this, JOB, prnLength, prnSha256, bytes))) { "autorización no confirmada" }
+            check(authority.issue(target, ValidatedSnapshot.create(this, config.job, prnLength, prnSha256, bytes))) { "autorización no confirmada" }
             binding = target
             Step(true, "PRN verificado e importado; autorización emitida para ${target.device}", target)
         }
@@ -131,7 +147,7 @@ class RehearsalController(
 
     fun summary(): Step<Summary> = step(Action.SUMMARY) {
         val b = binding!!
-        val summary = Summary(PhysicalAuthority.ConsentSummary(b.job, b.length, b.sha256, b.profile, b.device), MODE_LABEL)
+        val summary = Summary(PhysicalAuthority.ConsentSummary(b.job, b.length, b.sha256, b.profile, b.device), config.modeLabel)
         shown = summary
         Step(true, summary.text(), summary)
     }
@@ -151,10 +167,10 @@ class RehearsalController(
     }
 
     fun durableResult(): Step<Durable> = step(Action.RESULT) {
-        val stored = authority.result(AUTHORIZATION)
+        val stored = authority.result(config.authorization)
         val (state, count) = authorityDb.transaction { tx ->
-            val row = tx.one("SELECT state FROM consents WHERE authorization=? ORDER BY CASE state WHEN 'CONSUMED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END LIMIT 1", listOf(AUTHORIZATION))
-            val total = (tx.one("SELECT count(*) FROM consents WHERE authorization=?", listOf(AUTHORIZATION))!![0] as Number).toInt()
+            val row = tx.one("SELECT state FROM consents WHERE authorization=? ORDER BY CASE state WHEN 'CONSUMED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END LIMIT 1", listOf(config.authorization))
+            val total = (tx.one("SELECT count(*) FROM consents WHERE authorization=?", listOf(config.authorization))!![0] as Number).toInt()
             (row?.get(0) as String?) to total
         }
         val text = if (stored == null) "sin autorización" else

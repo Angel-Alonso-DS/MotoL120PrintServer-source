@@ -11,6 +11,6 @@ internal object DryRunPhysicalFactory {
         val host = AndroidUsbHost(manager, permissionIntent)
         val port = FacadeUsbPort(host)
         val clock = Clock { SystemClock.elapsedRealtimeNanos() }
-        return DryRunPhysical(PhysicalAuthority(stores.authorityDriver, port, clock), UsbPermissionRequester(host), port::devices)
+        return DryRunPhysical(PhysicalAuthority(stores.authorityDriver, port, clock@WRITE_TIMEOUT@), UsbPermissionRequester(host), port::devices)
     }
 }

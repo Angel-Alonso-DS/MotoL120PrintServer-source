@@ -24,6 +24,7 @@ class PhysicalAuthority(
     private val port: UsbPermissionPort,
     private val clock: Clock = Clock { System.nanoTime() },
     private val ttlMs: Long = 120_000,
+    private val writeTimeoutMs: Int = 5000,
 ) {
     enum class Mode { SIMULATED, PHYSICAL }
     data class Binding(val authorization: String, val job: String, val length: Int, val sha256: String,
@@ -35,7 +36,10 @@ class PhysicalAuthority(
     data class DurableResult(val terminal: String, val readBytes: Long?, val acceptedBytes: Long?, val calls: Int?,
                              val transfer: String?, val cleanup: String?, val error: String?)
 
-    init { require(ttlMs in 1..Long.MAX_VALUE / 1_000_000) { "invalid consent TTL" } }
+    init {
+        require(ttlMs in 1..Long.MAX_VALUE / 1_000_000) { "invalid consent TTL" }
+        require(writeTimeoutMs in 1000..120_000) { "invalid write timeout" }
+    }
 
     private val sessionId = UUID.randomUUID().toString()
     private var blocked = false
@@ -203,7 +207,7 @@ class PhysicalAuthority(
                 override val metadata = JobMetadata(snapshot.length.toLong(), snapshot.sha256)
                 override fun open() = snapshot.open()
             }
-            val result = TransferController(File(".")).run(source, transport, 5000, cancel)
+            val result = TransferController(File(".")).run(source, transport, writeTimeoutMs, cancel)
             val terminal = if (result.success) "COMPLETED" else "UNCERTAIN"
             val saved = try { transaction { tx -> persistResult(tx, binding, nonce, terminal, result, transport.cleanup) } }
                 catch (_: Exception) { false }

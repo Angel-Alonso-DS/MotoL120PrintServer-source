@@ -4,7 +4,9 @@ Punto de entrada: [estado](ESTADO.md), [validación](VALIDACION.md), [arquitectu
 
 Decisiones: mantener separadas simulación y ruta física; no reanudar automáticamente estados inciertos; permiso USB no sustituye consentimiento; bases distintas no tienen commit conjunto atómico; no confundir bytes aceptados con papel. No repetir B0–B7 ni usar el dispositivo para reparar documentación. Conservar evidencia y firma diagnóstica privadas; no usar dicha identidad para distribución. Véanse [evidencias](EVIDENCIAS.md) y [seguridad](../SECURITY.md).
 
-Siguiente etapa: E2-P4-D, primera transferencia real con autorización expresa, tras el [ensayo sin envío de E2-P4-C](../experiments/e2p4/E2-P4-C-RESULTADOS.md) con PASS en Android 7. El envío y la impresión requieren gates y autorización posteriores.
+Siguiente etapa: E2-P4-D, primera transferencia real con autorización expresa, tras el [ensayo sin envío de E2-P4-C](../experiments/e2p4/E2-P4-C-RESULTADOS.md) con PASS en Android 7. El envío y la impresión requieren gates y autorización posteriores; [E2-P4-D está preparado](../experiments/e2p4/E2-P4-D-RESULTADOS.md) pero no ejecutado.
+
+Publicación: usar merge squash a `main` (`fff863b` contiene la huella de un certificado temporal, retirada en `15d7704`).
 
 Duda abierta: las comprobaciones negativas con `rg -q` de `experiments/e2p3/android/tools/compile.sh` y `experiments/e2p3/authority/test.sh` pasan en silencio si falta `rg`. Hay que verificar el entorno de los PASS históricos de E2-P3 y corregirlo en una tarea separada.
 

@@ -7,10 +7,10 @@ import android.os.Process
 import java.util.UUID
 
 /** Append-only event evidence in an application-private database (pattern of E2-P3.3 Evidence). */
-internal class EventLog(context: Context) {
+internal class EventLog(context: Context, name: String = "e2p4c-events.db") {
     private val instance = UUID.randomUUID().toString()
     private val ddl = "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, pid INTEGER NOT NULL, instance TEXT NOT NULL, event TEXT NOT NULL)"
-    private val db: SQLiteDatabase = context.openOrCreateDatabase("e2p4c-events.db", Context.MODE_PRIVATE, null)
+    private val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
     init {
         db.execSQL("PRAGMA synchronous=FULL")
         val version = db.version
