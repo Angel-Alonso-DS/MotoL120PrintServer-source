@@ -42,9 +42,9 @@ e5c=$(cd "$app/.." && pwd)
 root=$(cd "$e5c/.." && pwd)
 tools="$e5c/dryrun/tools"   # shared: generator, host identity and audit
 case $MODE in
-  dryrun) variant="$e5c/dryrun"; package=org.motoprint.e5c.dryrun; label='E5-C2 LAN sin envío'; name=e5c2-dryrun; done_line='E5-C2 dry-run build PASS'
+  dryrun) variant="$e5c/dryrun"; package=org.motoprint.e5c.dryrun; label='E5-C2 LAN sin envío'; version_code=1; version_name=0.1; name=e5c2-dryrun; done_line='E5-C2 dry-run build PASS'
           audit=(); confine=() ;;
-  print)  variant="$e5c/print"; package=org.motoprint.e5c.print; label='E5-D Impresión LAN'; name=e5d-print; done_line='E5-D print build PASS'
+  print)  variant="$e5c/print"; package=org.motoprint.e5c.print; label='E5-E Impresión LAN'; version_code=2; version_name=0.2-e5e; name=e5e-print; done_line='E5-E print build PASS'
           audit=(--print); confine=(--require-bulk) ;;
   *) die "unknown MODE: $MODE" ;;
 esac
@@ -53,8 +53,8 @@ mkdir "$BUILD_DIR" "$BUILD_DIR/dex" "$BUILD_DIR/gen" "$BUILD_DIR/assets" "$BUILD
 selftest "$BUILD_DIR/selftest.txt"
 python3 -I "$tools/audit-apk.py" "${audit[@]}" --self-test
 
-# The library and the XML of the audited cross-build with render cancellation (E5-D); a new cross-build means updating these.
-native_sha256=e3e89716484cca6b094db7f0d49a2788620e305fe6126c9ed92d1e66c1ee4e67
+# The library and the XML of the audited cross-build with the top margin (E5-E); a new cross-build means updating these.
+native_sha256=8f4efe326f7364b7fafdbbca6fae139737ad3c72326c230cd8a84dd7daf88220
 xml_sha256=b3191e88199f3820b8ee760fb87fd3f5b3a0ccc7eecddf3bf2edc00cc967f506
 manifest_sha256=4e9bb905c43a95605e6ab0444e423356382ade11bda02ec72ed2c9f79a50d339
 copying_sha256=231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c
@@ -144,6 +144,7 @@ grep -qF "certificate SHA-256 digest: $certificate_sha256" "$BUILD_DIR/signature
 "$ANDROID_BUILD_TOOLS/aapt2" dump badging "$apk" > "$BUILD_DIR/badging.txt"
 grep -qF "package: name='$package'" "$BUILD_DIR/badging.txt" || die 'unexpected package'
 grep -qF "application: label='$label'" "$BUILD_DIR/badging.txt" || die 'unexpected label'
+grep -qE "^package: name='$package' versionCode='$version_code' versionName='$version_name' " "$BUILD_DIR/badging.txt" || die 'unexpected versionCode or versionName'
 grep -E '^(package:|application: )' "$BUILD_DIR/badging.txt"
 apk_sha256=$(sha256sum "$apk"); apk_sha256=${apk_sha256%% *}
 echo "APK bytes=$(stat -c %s "$apk") sha256=$apk_sha256"

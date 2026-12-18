@@ -35,7 +35,15 @@ variant dryrun 'Int\.MAX_VALUE'
 grep -qF 'AndroidLanServerFactory.create(app, intent, Variant.JOBS_PER_SESSION,' "$project/app/src/org/motoprint/e5c/app/SessionHolder.kt" \
   || die 'G03: the app does not pass the limit of its variant'
 echo 'G03 one job per session in the print app, no limit in the rehearsal PASS'
+# What identifies the build on the phone and in the audit of build-apk.sh: the same values in manifest, screen and script.
+manifest="$project/print/app/AndroidManifest.xml"
+grep -qF 'package="org.motoprint.e5c.print" android:versionCode="2" android:versionName="0.2-e5e"' "$manifest" || die 'G04: package, versionCode or versionName'
+grep -qF 'android:label="E5-E Impresión LAN"' "$manifest" || die 'G04: label'
+grep -qF 'const val HEADER = "E5-E IMPRESIÓN REAL POR LAN — MARGEN SUPERIOR 3 MM — 1 HOJA CARTA — PARADA: APAGAR LA L120"' "$project/print/app/variant/Variant.kt" || die 'G04: header'
+grep -qF "label='E5-E Impresión LAN'; version_code=2; version_name=0.2-e5e;" "$project/app/tools/build-apk.sh" || die 'G04: the build script does not audit these values'
+grep -qF 'versionCode='"'"'$version_code'"'"' versionName' "$project/app/tools/build-apk.sh" || die 'G04: the build script does not check the versionCode'
+echo 'G04 print manifest, header and audit agree: versionCode 2, 0.2-e5e, E5-E Impresión LAN PASS'
 python3 -I "$shared/audit-apk.py" --print --self-test
 bash -n "$tools/build.sh"
 bash -n "$project/app/tools/build-apk.sh"
-echo 'E5-D print host checks PASS'
+echo 'E5-E print host checks PASS'

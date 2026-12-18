@@ -76,7 +76,7 @@ static int run(picture *p, const render_options *options, blob *output) {
 static int same(const blob *a, const blob *b) { return a->size == b->size && !memcmp(a->data, b->data, a->size); }
 
 static const render_setting draft[] = {{"Quality", "Draft"}, {"MediaType", "Plain"}, {"PrintingMode", "Color"}};
-static const render_options fast = {draft, 3, 0, 0};
+static const render_options fast = {draft, 3, 0, 0, 0, 0};
 
 static void test_dimensions(void) {
   static const int bad[][2] = {{0, 10}, {10, 0}, {0, 0}, {-1, 10}, {RENDER_MAX_SIDE + 1, 1}, {1, RENDER_MAX_SIDE + 1},
@@ -105,12 +105,12 @@ static void test_options(void) {
                                        {"ChannelBitDepth", "16"}, {"Resolution", "9999dpi"}, {"Quality", 0}};
   picture p = {60, 80, 0, 0, 0, 0, 0};
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
-    render_options options = {&bad[i], 1, 0, 0};
+    render_options options = {&bad[i], 1, 0, 0, 0, 0};
     blob out;
     CHECK(run(&p, &options, &out) == RENDER_E_OPTION && out.size == 0 && p.calls == 0 && last.message[0]);
     free(out.data);
   }
-  render_options missing = {0, 2, 0, 0};
+  render_options missing = {0, 2, 0, 0, 0, 0};
   CHECK(run(&p, &missing, 0) == RENDER_E_ARGUMENT);
   passed("T02 unknown, fixed or unoffered settings are refused without output");
 }
@@ -144,7 +144,7 @@ static void test_output_failure(void) {
   CHECK(render(&source, p.width, p.height, &fast, read_only, &last) == RENDER_E_OUTPUT);
   close(full);
   close(read_only);
-  render_options capped = {draft, 3, 0, 1000};
+  render_options capped = {draft, 3, 0, 1000, 0, 0};
   blob out;
   CHECK(run(&p, &capped, &out) == RENDER_E_LIMIT && out.size <= 1000);
   free(out.data);
@@ -196,12 +196,77 @@ static void test_fit(void) {
   passed("T07 fit: inside the imageable area, proportions kept, centred, rotated when landscape");
 }
 
+/* The L120 declares no top margin: the core imposes one, and only at the top. */
+static void test_top_margin(void) {
+  static const int sizes[][2] = {{4000, 3000}, {3000, 4000}, {500, 500}, {100, 1600}};
+  for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
+    picture p = {sizes[i][0], sizes[i][1], 0, 0, 0, 0, 0};
+    render_options none = fast, nine = fast, big = fast;
+    none.top_margin_set = 1; /* 0 pt: as before the margin existed */
+    nine.top_margin_set = 1;
+    nine.top_margin_pt = 8.5; /* the default, said aloud */
+    big.top_margin_set = 1;
+    big.top_margin_pt = 100;
+    blob by_default, said, zero;
+    CHECK(run(&p, &none, &zero) == RENDER_OK);
+    render_result before = last;
+    CHECK(before.area_top == 0);
+    CHECK(run(&p, &fast, &by_default) == RENDER_OK);
+    render_result now = last;
+    CHECK(run(&p, &nine, &said) == RENDER_OK && same(&by_default, &said));
+    CHECK(now.top >= 8.5 && now.area_top >= 8.5 && now.area_top < 9.5);
+    CHECK(now.area_left == before.area_left && now.area_width == before.area_width);
+    CHECK(now.area_top + now.area_height == before.area_top + before.area_height); /* same bottom edge */
+    CHECK(now.rotated == before.rotated && now.width <= before.width + 1e-9 && now.height <= before.height + 1e-9);
+    CHECK(now.top + now.height <= now.area_top + now.area_height);
+    CHECK(fabs((now.top - now.area_top) - (now.area_top + now.area_height - now.top - now.height)) <= 1.0); /* centred */
+    double w = now.rotated ? p.height : p.width, h = now.rotated ? p.width : p.height;
+    CHECK(fabs(now.width - now.height * w / h) <= fmax(1.0, w / h) + 1e-9); /* not deformed */
+    CHECK(!same(&by_default, &zero)); /* the PRN changes */
+    blob wide;
+    CHECK(run(&p, &big, &wide) == RENDER_OK && last.area_top == 100 && last.top >= 100 && last.height < now.height + 1e-9);
+    free(by_default.data); free(said.data); free(zero.data); free(wide.data);
+  }
+  /* A tall picture is the one the margin shrinks; a wide one, limited by the width, only moves down. */
+  picture tall = {3000, 4000, 0, 0, 0, 0, 0}, wide = {4000, 3000, 0, 0, 0, 0, 0};
+  render_options zero = fast;
+  zero.top_margin_set = 1;
+  CHECK(run(&tall, &zero, 0) == RENDER_OK);
+  double tall_before = last.height;
+  CHECK(run(&tall, &fast, 0) == RENDER_OK && last.height < tall_before && last.top >= 8.5);
+  CHECK(run(&wide, &zero, 0) == RENDER_OK);
+  double wide_before = last.height;
+  CHECK(run(&wide, &fast, 0) == RENDER_OK && last.height <= wide_before && last.top >= 8.5);
+  /* Bounds: zero and half the page are fine; below zero, over half the page and not a number are refused. */
+  picture p = {120, 90, 0, 0, 0, 0, 0};
+  static const double refused[] = {-0.001, -1, 396.001, 792, 1e9, NAN, -INFINITY, INFINITY};
+  for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
+    render_options options = fast;
+    options.top_margin_set = 1;
+    options.top_margin_pt = refused[i];
+    blob out;
+    CHECK(run(&p, &options, &out) == RENDER_E_ARGUMENT && out.size == 0 && strstr(last.message, "top margin"));
+    free(out.data);
+  }
+  static const double accepted[] = {0, 396};
+  for (size_t i = 0; i < 2; i++) {
+    render_options options = fast;
+    options.top_margin_set = 1;
+    options.top_margin_pt = accepted[i];
+    CHECK(run(&p, &options, 0) == RENDER_OK);
+  }
+  render_options ignored = fast; /* not set: the value is not read */
+  ignored.top_margin_pt = -5;
+  CHECK(run(&p, &ignored, 0) == RENDER_OK);
+  passed("T09 top margin: 8.5 pt by default, 0 as before, only the top moves, out-of-range values refused");
+}
+
 /* Sanitizer build: repetition feeds LeakSanitizer. Plain build: the heap in use must stop growing. */
 static void test_repetition(void) {
   picture p = {120, 90, 0, 0, 0, 0, 0};
   picture broken = {90, 120, 0, 0, 0, 0, 0};
   static const render_setting bad = {"Quality", "Sublime"};
-  render_options rejected = {&bad, 1, 0, 0};
+  render_options rejected = {&bad, 1, 0, 0, 0, 0};
 #ifdef __SANITIZE_ADDRESS__
   for (int i = 0; i < 10; i++) {
     CHECK(run(&p, &fast, 0) == RENDER_OK);
@@ -239,6 +304,7 @@ int main(void) {
   test_determinism();
   test_rotation();
   test_fit();
+  test_top_margin();
   test_repetition();
   printf("render_core: %d cases PASS\n", cases);
   return 0;

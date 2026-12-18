@@ -63,7 +63,7 @@ typedef struct { unsigned char *data; size_t size; } blob;
 
 static blob print(const char *path, int width, int height, int orientation, size_t band) {
   static const render_setting draft[] = {{"Quality", "Draft"}, {"MediaType", "Plain"}, {"PrintingMode", "Color"}};
-  render_options options = {draft, 3, band, 0};
+  render_options options = {draft, 3, band, 0, 0, 0};
   rgb_source source;
   CHECK(!rgb_source_open(&source, path, width, height));
   render_source rows = {&source, rgb_source_read_row};
@@ -152,7 +152,7 @@ static void test_limits(void) {
   rgb_source s;
   CHECK(!rgb_source_open(&s, path, 64, 96));
   render_source rows = {&s, rgb_source_read_row};
-  render_options capped = {0, 0, 0, 1000};
+  render_options capped = {0, 0, 0, 1000, 0, 0};
   for (int o = 1; o <= 8; o++) {
     int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     CHECK(render_oriented(&rows, 64, 96, o, &capped, fd, &last) == RENDER_E_LIMIT);

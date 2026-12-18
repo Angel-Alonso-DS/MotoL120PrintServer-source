@@ -258,6 +258,10 @@ El texto es el previo a la ejecución; lo ocurrido está en la sección siguient
 
 Fuera de Git: bases de datos (SHA-256 `queue` `33a43f7682dd08294909104cadaed0874d69cd9fa1bce8d2148403322172c480`, `events` `5ca8f58e42cad6a133ee3896b7a0262f98fce96f6f3e14ebf019072195639b95`, `custody` `76bf0ebf8a75ba9ac9912d5d2480abb984c00ba707027df49a09e96ac7b2c46b`), capturas, logcat y foto del papel. La foto contiene datos de terceros tapados y no se publica.
 
+### Nota posterior
+
+El usuario hizo después un mantenimiento de inyectores. Según su observación, las franjas blancas finas (hallazgo b) ya no son perceptibles; se confirmará en la próxima impresión. El margen superior (hallazgo a) se aborda en [E5-E](E5-E-RESULTADOS.md).
+
 ### Límites
 
 - Una sola impresión; la calidad no se comparó con una referencia.

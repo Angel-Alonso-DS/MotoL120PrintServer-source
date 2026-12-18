@@ -31,6 +31,9 @@ echo '|---|---|---|---|---|---:|---:|---:|---|---|---|---|'
 measure() {
   local image=$1 quality=$2 type=$3 run info colours end bytes hash
   local args=(--set MediaType=Plain --set PrintingMode=Color --set "Quality=$quality" --set "ImageType=$type")
+  # Extra img2prn options, word-split on purpose: MEASURE_ARGS='--top-margin 0' reproduces the matrix of E5-A.
+  # shellcheck disable=SC2206
+  args+=(${MEASURE_ARGS:-})
   for run in 1 2; do
     "$time_bin" -f '%e %M' -o "$work/time$run" "$work/img2prn" "${args[@]}" "$work/images/$image.ppm" "$work/out$run.prn" 2> "$work/info$run"
   done

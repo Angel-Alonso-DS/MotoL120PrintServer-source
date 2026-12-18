@@ -52,7 +52,7 @@ static jstring run(JNIEnv *env, const char *rgb, int width, int height, int orie
   }
   source.cancel = cancel;
   render_source rows = {&source, rgb_source_read_row};
-  render_options options = {profile, sizeof profile / sizeof *profile, 0, max_bytes};
+  render_options options = {profile, sizeof profile / sizeof *profile, 0, max_bytes, 0, 0};
   render_result result;
   pthread_mutex_lock(&lock);
   render_set_cancel(cancel);

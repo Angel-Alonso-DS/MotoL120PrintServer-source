@@ -47,7 +47,8 @@ static int read_row(void *context, int y, unsigned char *rgb) {
 
 static int usage(void) {
   fputs("usage: img2prn --list-options\n"
-        "       img2prn [--set Name=Value]... INPUT.ppm OUTPUT.prn   (OUTPUT must not exist)\n"
+        "       img2prn [--set Name=Value]... [--top-margin POINTS] INPUT.ppm OUTPUT.prn   (OUTPUT must not exist)\n"
+        "--top-margin: minimum distance to the top edge, default 8.5; 0 is how it printed before E5-E.\n"
         "STP_DATA_PATH selects the Gutenprint XML directory.\n", stderr);
   return 2;
 }
@@ -55,7 +56,8 @@ static int usage(void) {
 int main(int argc, char **argv) {
   render_setting settings[16];
   size_t count = 0;
-  int i = 1, list = 0;
+  int i = 1, list = 0, margin_set = 0;
+  double margin = 0;
   for (; i < argc && !strncmp(argv[i], "--", 2); i++) {
     if (!strcmp(argv[i], "--list-options")) list = 1;
     else if (!strcmp(argv[i], "--set") && i + 1 < argc && count < 16) {
@@ -64,6 +66,11 @@ int main(int argc, char **argv) {
       *value++ = 0;
       settings[count].name = argv[i];
       settings[count++].value = value;
+    } else if (!strcmp(argv[i], "--top-margin") && i + 1 < argc) {
+      char *end;
+      margin = strtod(argv[++i], &end);
+      if (end == argv[i] || *end) return usage();
+      margin_set = 1;
     } else return usage();
   }
   if (list ? i != argc : i + 2 != argc) return usage();
@@ -100,7 +107,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   render_source source = {&input, read_row};
-  render_options options = {settings, count, 0, 0};
+  render_options options = {settings, count, 0, 0, margin, margin_set};
   render_result r;
   int code = render(&source, (int)width, (int)height, &options, out, &r);
   if (close(out) && !code) code = RENDER_E_OUTPUT;

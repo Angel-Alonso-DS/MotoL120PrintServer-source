@@ -30,7 +30,7 @@ GP_WORK=<ese> WORK_DIR=<nuevo> bash experiments/e5a/tools/measure.sh
 
 Imágenes sintéticas de [`make-test-images.py`](tools/make-test-images.py): `camera` 4000×3000, `portrait` 3000×4000, `small` 1024×768 (degradados, parches y ruido) y, además de las pedidas, `noise-letter` 2376×3132 (solo ruido, proporción del área imprimible) como peor caso. Parámetros fijos: Letter, `MediaType=Plain`, `PrintingMode=Color`. Las calidades son la más baja (`Economy`), la estándar (`Standard`) y dos altas (`High`, `Photo`); `HighPhoto`, `UltraPhoto` y `Best` resuelven los mismos 1440×720 que `Photo` y no se midieron.
 
-**Los tiempos y la memoria son del host y no predicen los del Moto.** `parse-escp2` terminó con código 0 y sin mensajes en todos los casos; es del mismo proyecto Gutenprint, no una validación independiente.
+**Esta matriz es la de E5-A, sin margen superior; con el de [E5-E](../e5c/E5-E-RESULTADOS.md) los tamaños y SHA-256 cambian, y con `--top-margin 0` se reproducen.** **Los tiempos y la memoria son del host y no predicen los del Moto.** `parse-escp2` terminó con código 0 y sin mensajes en todos los casos; es del mismo proyecto Gutenprint, no una validación independiente.
 
 | image | Quality | ImageType | dpi | rot/passes | PRN bytes | time s (run 1, run 2) | peak RSS kB | identical | raster cmds by colour id | Job end | SHA-256 |
 |---|---|---|---|---|---:|---:|---:|---|---|---|---|

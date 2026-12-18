@@ -214,13 +214,14 @@ static int apply_settings(job *j, stp_vars_t *v, const render_options *options) 
   return 0;
 }
 
-/* Largest size that keeps the proportions inside the imageable area, centred. Whole points. */
-static void fit(job *j, const stp_vars_t *v) {
+/* Largest size that keeps the proportions inside the imageable area, centred. Whole points. The area starts no
+ * nearer the top than margin (rounded up): a driver that declares less is overruled, one that declares more is not. */
+static void fit(job *j, const stp_vars_t *v, double margin) {
   stp_dimension_t left, right, bottom, top;
   render_result *r = j->result;
   stp_get_imageable_area(v, &left, &right, &bottom, &top);
   r->area_left = ceil(left);
-  r->area_top = ceil(top);
+  r->area_top = fmax(ceil(top), ceil(margin));
   r->area_width = floor(right) - r->area_left;
   r->area_height = floor(bottom) - r->area_top;
   double scale = fmin(r->area_width / j->width, r->area_height / j->height);
@@ -244,6 +245,7 @@ int render_oriented(const render_source *source, int width, int height, int orie
   if (!result) return RENDER_E_ARGUMENT;
   memset(result, 0, sizeof *result);
   if (!options) options = &defaults;
+  double margin = options->top_margin_set ? options->top_margin_pt : RENDER_DEFAULT_TOP_MARGIN_PT;
 
   job j = {0};
   j.result = result;
@@ -256,6 +258,7 @@ int render_oriented(const render_source *source, int width, int height, int orie
       (unsigned long long)width * (unsigned long long)height > RENDER_MAX_PIXELS)
     return fail(&j, RENDER_E_ARGUMENT, "image dimensions out of range");
   if (orientation < 1 || orientation > 8) return fail(&j, RENDER_E_ARGUMENT, "EXIF orientation out of range");
+  if (!(margin >= 0)) return fail(&j, RENDER_E_ARGUMENT, "top margin must be zero or more");
 
   j.source = source;
   j.source_width = width;
@@ -295,7 +298,12 @@ int render_oriented(const render_source *source, int width, int height, int orie
   if (!j.error) apply_settings(&j, v, options);
   if (!j.error) {
     stp_set_printer_defaults_soft(v, printer);
-    fit(&j, v);
+    stp_dimension_t page_width, page_height;
+    stp_get_media_size(v, &page_width, &page_height);
+    if (margin > page_height / 2) fail(&j, RENDER_E_ARGUMENT, "top margin over half the page");
+  }
+  if (!j.error) {
+    fit(&j, v, margin);
     stp_set_left(v, result->left);
     stp_set_top(v, result->top);
     stp_set_width(v, result->width);

@@ -13,6 +13,7 @@
 #define RENDER_MAX_PIXELS (64u * 1000u * 1000u)
 #define RENDER_DEFAULT_ROTATE_BUFFER (8u * 1024u * 1024u)
 #define RENDER_DEFAULT_MAX_OUTPUT (256ull * 1024ull * 1024ull)
+#define RENDER_DEFAULT_TOP_MARGIN_PT 8.5 /* about 3 mm */
 
 enum {
   RENDER_OK = 0,
@@ -47,6 +48,12 @@ typedef struct {
   size_t setting_count;
   size_t rotate_buffer_bytes;          /* 0: RENDER_DEFAULT_ROTATE_BUFFER */
   unsigned long long max_output_bytes; /* 0: RENDER_DEFAULT_MAX_OUTPUT */
+  /* The image never starts nearer than this to the top edge, in points, even if the driver declares an imageable
+   * area that does (the L120 declares 0: ink on the roller). Ignored unless top_margin_set; then 0 means no
+   * margin beyond the driver's, and a value below 0 or over half the page is refused with RENDER_E_ARGUMENT.
+   * The other edges are the driver's. */
+  double top_margin_pt;
+  int top_margin_set;                  /* 0: RENDER_DEFAULT_TOP_MARGIN_PT */
 } render_options;
 
 typedef struct {
