@@ -6,13 +6,13 @@ Resumen de E2-P4: A, consentimiento humano y autoridad durable, probados con moc
 
 Decisiones: mantener separadas simulación y ruta física; no reanudar automáticamente estados inciertos; permiso USB no sustituye consentimiento; bases distintas no tienen commit conjunto atómico; no confundir bytes aceptados con papel. No repetir B0–B7 ni usar el dispositivo para reparar documentación. Conservar evidencia y firma diagnóstica privadas; no usar dicha identidad para distribución. Véanse [evidencias](EVIDENCIAS.md) y [seguridad](../SECURITY.md).
 
-Siguiente etapa: diseño del servidor LAN. Toda nueva transmisión física requiere autorización expresa.
+Siguiente etapa: E5, servidor LAN (decisiones: cliente navegador, imágenes, HTTP con token de emparejamiento, sin aprobación por trabajo para clientes emparejados, `UNCERTAIN` detiene la cola y sesiones con batería), con [E5-A](../experiments/e5a/E5-A-RESULTADOS.md) hecho en host (imagen a PRN) y [E5-B](../experiments/e5b/E5-B-RESULTADOS.md) hecho en host (cola, custodia en archivo y clientes emparejados; compilación Android API24 PASS, sin ejecución en el teléfono); [E5-C1](../experiments/e5c/E5-C1-RESULTADOS.md) hecho (servidor HTTP, emparejamiento y render probados en host, cross-build ARMv7; compilación Android API24 PASS, sin ejecución en el teléfono); [E5-C2](../experiments/e5c/E5-C2-RESULTADOS.md) PASS en dispositivo (app de sesión LAN en ensayo sin envío); [E5-D](../experiments/e5c/E5-D-RESULTADOS.md) PASS en dispositivo (una foto impresa por la LAN); siguen margen superior mínimo, comprobación de inyectores, EXIF 6 en el dispositivo y servicio en primer plano. Toda nueva transmisión física requiere autorización expresa.
 
 Print Bridge (com.goodapps.printbridge) permanece desactivada por decisión del usuario; no reactivarla sin indicación expresa.
 
 Publicación: solo mediante merge squash a `main`, sin subir las ramas de trabajo (`fff863b` contiene la huella de un certificado temporal, retirada en `15d7704`).
 
-Duda abierta: las comprobaciones negativas con `rg -q` de `experiments/e2p3/android/tools/compile.sh` y `experiments/e2p3/authority/test.sh` pasan en silencio si falta `rg`. Hay que verificar el entorno de los PASS históricos de E2-P3 y corregirlo en una tarea separada.
+Resuelta: experiments/e2p3/authority/test.sh y experiments/e2p3/android/tools/compile.sh contienen también comprobaciones positivas con rg (if ! rg ...) que hacen fallar el script si rg no existe; por tanto, cualquier PASS histórico de esos scripts implica que rg estaba disponible y sus comprobaciones negativas se aplicaron.
 
 ## Continuidad del snapshot PUBLICATION-02
 

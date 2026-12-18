@@ -28,7 +28,7 @@ interface UsbTransport {
 }
 class Cancellation { private val flag = AtomicBoolean(false); fun cancel() { flag.set(true) }; fun cancelled() = flag.get() }
 // The file is never reopened after validation. Each write gets its own disposable copy.
-class TransferController(@Suppress("UNUSED_PARAMETER") tempDir: File) {
+class TransferController(@Suppress("UNUSED_PARAMETER") tempDir: File, private val maxJobBytes: Int = MAX_JOB_BYTES) {
     companion object {
         private val active = AtomicBoolean(false)
         const val MAX_JOB_BYTES = 1_674_316
@@ -42,7 +42,7 @@ class TransferController(@Suppress("UNUSED_PARAMETER") tempDir: File) {
         try {
             require(timeoutMs > 0) { "timeout debe ser positivo" }
             val metadata = source.metadata
-            if (metadata.length < 0 || metadata.length > MAX_JOB_BYTES || !metadata.sha256.matches(Regex("[0-9a-fA-F]{64}"))) throw TransportException(ErrorCode.INVALID_JOB, "Metadatos inválidos o límite excedido")
+            if (metadata.length < 0 || metadata.length > maxJobBytes || !metadata.sha256.matches(Regex("[0-9a-fA-F]{64}"))) throw TransportException(ErrorCode.INVALID_JOB, "Metadatos inválidos o límite excedido")
             // The untrusted source only ever sees staging, never the private snapshot.
             val snapshot = ByteArray(metadata.length.toInt())
             val staging = ByteArray(MAX_WRITE_BYTES)
